@@ -1,0 +1,34 @@
+.panel {
+  margin-block: 0.75rem;
+  padding: 0.85rem;
+  border: 1px solid currentColor;
+  border-color: color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: 0.9rem;
+}
+.header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.45rem 1rem;
+}
+.header h2 { margin: 0; }
+.header label { display: flex; align-items: center; gap: 0.5rem; max-width: 100%; }
+.header select {
+  width: min(12rem, 65vw);
+  min-height: 44px;
+  font-size: 1rem;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 0.45rem;
+  padding-inline: 0.4rem;
+}
+.grid { display: grid; gap: 0.55rem; margin-top: 0.6rem; }
+.grid > div { min-width: 0; border-top: 1px solid color-mix(in srgb, currentColor 24%, transparent); padding-top: 0.4rem; }
+.grid h3 { font-size: 0.83rem; margin: 0 0 0.12rem; }
+.grid p { font-size: 0.86rem; line-height: 1.35; margin: 0.18rem 0; }
+.grid a { text-decoration: underline; text-underline-offset: 0.15em; }
+@media (min-width: 745px) {
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+}
