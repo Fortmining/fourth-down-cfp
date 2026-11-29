@@ -497,4 +497,6 @@ test('Pulse news uses existing subscriptions, provider claims and receipts witho
  assert.equal(h.sent[0].payload.url,'/team/2633#availability');
  assert.equal((await h.receipt.POST(request({receipt:h.sent[0].payload.receipt}))).status,200);
  assert.ok(h.hashes.get('fd:v05:verified-types').get('newsAvailability'));
+ const response=await h.verification.GET(new Request('https://fourth-down-cfp.vercel.app/api/alerts/verification',{headers:{authorization:'Bearer test-secret'}}));
+ assert.equal((await response.json()).enabledDeviceCounts.newsAvailability,2);
 });

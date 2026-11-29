@@ -11,14 +11,18 @@ const RECRUITING = /\b(transfer portal|recruit(?:ing)?|decommit(?:s|ted)?|signin
 const NAME = "[A-Z][A-Za-z.'’’-]+(?: [A-Z][A-Za-z.'’’-]+){1,2}";
 const INJURY = /\b(injur(?:y|ed|ies)|concussion|surgery|torn|ACL|MCL|ankle|hamstring|shoulder)\b/i;
 const PLAYER_STATUS = new RegExp(
-  "("+NAME+") (?:is |has been )?(suffers season-ending injury|(?:is )?out for (?:the )?season|ruled out|will miss|to miss|listed (?:as )?(?:out|doubtful|questionable)|cleared to play|available to play)\\b"
+  "("+NAME+") (?:is |has been )?(suffers season-ending injury|(?:is )?out for (?:the )?season|ruled out|out (?:for (?:the )?game|against|vs)|will miss|to miss|listed (?:as )?(?:out|doubtful|questionable)|cleared to play|available to play)\\b"
 );
 const COACH_CHANGE = new RegExp(
   "\\b(fires|dismisses|hires|names) ("+NAME+")|("+NAME+") (?:has )?(resigns|steps down|retires)\\b"
 );
 const ROSTER_CHANGE = new RegExp("("+NAME+") (suspended indefinitely|dismissed from (?:the )?team|declares for (?:the )?NFL draft)\\b");
 const PORTAL_CHANGE = new RegExp("("+NAME+") (enters (?:the )?transfer portal|commits to|decommits from|signs with)\\b");
-const NATIONAL = /\b(?:college football playoff|CFP)\b.*\b(?:approves|adopts|votes to expand|announces new format)\b/i;
+const NATIONAL = [
+  {subject:'cfp-format',pattern:/\b(?:college football playoff|CFP)\b.*\b(?:approves|adopts|votes to expand|announces new format)\b/i},
+  {subject:'ncaa-eligibility',pattern:/\bNCAA\b.*\b(?:approves|adopts|changes)\b.*\beligibility\b/i},
+  {subject:'football-rules',pattern:/\bNCAA\b.*\b(?:approves|adopts)\b.*\b(?:college )?football rules?\b/i},
+];
 const statusKey = (status: string) => {
   if (/season/.test(status)) return 'season-out';
   if (/questionable|game time decision/.test(status)) return 'questionable';
@@ -54,6 +58,7 @@ export function pulseNewsEvents(packet: NewsPacket, now: number, official: Offic
     if (!REPORTERS.has(item.sourceId) || item.fixture || item.privateReview || item.state==='conflicted' ||
         item.state==='retracted' || item.kind!=='news' || item.contentEvidence?.resourceType!=='article' || !item.publishedAt) continue;
     const at = Date.parse(item.publishedAt);
+    if (!Number.isFinite(at) || at > now || at <= now-WINDOW) continue;
     const headline = item.title.replace(/^(?:sources?|report|breaking):\s*/i,'').replace(/[‘’]/g,"'");
     if (SPECULATION.test(headline)) continue;
     const namedOfficial = official.find(row=>item.teamIds.includes(row.teamId) && pulsePersonKey(headline).includes(pulsePersonKey(row.player)));
@@ -87,8 +92,9 @@ export function pulseNewsEvents(packet: NewsPacket, now: number, official: Offic
       const action = coach[1]||coach[4];
       const status = /fires|dismisses/.test(action)?'fired':/hires|names/.test(action)?'hired':'departed';
       add('newsTeam',person(coach[2]||coach[3],item),status,teamIds,item.title,cite('Reported coaching change'),location,at);
-    } else if (NATIONAL.test(headline)) {
-      add('newsNational','cfp-format',String(new Date(at).getUTCFullYear()),[],item.title,cite('National report'),location,at);
+    } else {
+      const national = NATIONAL.find(topic=>topic.pattern.test(headline));
+      if (national) add('newsNational',national.subject,'announcement',[],item.title,cite('National report'),location,at);
     }
   }
   return [...events.values()].sort((a,b)=>b.observedAt-a.observedAt).slice(0,12);
