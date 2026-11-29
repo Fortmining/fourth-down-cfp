@@ -50,12 +50,12 @@ export default function PlayoffRace({feed,field,anchor,official}:{
   const bestWin = resume?.wins.filter(win=>win.opponentStrength!==null).sort((a,b)=>b.opponentStrength!-a.opponentStrength!)[0];
 
   return <section className={styles.panel} aria-labelledby="race-heading">
-    <header className={styles.header}>
+    <div className={styles.header}>
       <h2 id="race-heading">Playoff Race</h2>
       <label>Team<select value={team.id} onChange={event=>setSelection(event.target.value)}>
         {teams.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}
       </select></label>
-    </header>
+    </div>
     <div className={styles.grid} aria-live="polite">
       <div><h3>Official CFP</h3>
         <strong>{poll?(rank? `No. ${rank}`:'Unranked'):'Rankings unavailable'}</strong>
@@ -66,7 +66,7 @@ export default function PlayoffRace({feed,field,anchor,official}:{
         <strong>{seed?`Projected seed ${seed.seed}`:field.status==='conditional'?'Outside projected field':'Projection unavailable'}</strong>
         {field.status==='conditional'&&<p>{seed?`${seed.reason} · ` : ''}{anchor} bracket illustration.</p>}
         {record&&<p>{record} overall{resume?.resumePosition!=null?` · Résumé No. ${resume.resumePosition}`:''}</p>}
-        {bestWin&&view&&<p>Top win by opponent strength: <Link href={`/game/${bestWin.gameId}`}>{bestWin.opponent} {bestWin.score}</Link> · {date(view.at)} snapshot</p>}
+        {bestWin&&view&&<p>Top win by opponent strength: <Link href={`/game/${bestWin.gameId}`}>{bestWin.opponent} {bestWin.score}</Link> · {new Date(view.at).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"America/New_York"})} snapshot</p>}
         {!resume&&<p>{packet===undefined?'Loading résumé evidence…':'Résumé evidence unavailable.'}</p>}
       </div>
       <div><h3>{game?.live?'Game in progress':'Next game'}</h3>
