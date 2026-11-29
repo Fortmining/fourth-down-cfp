@@ -1,3 +1,4 @@
+import {loadPulseNewsAlerts} from '../../../lib/pulse-news-dispatch';
 import {recoverRankings,personalizeCfpEdition} from '../../../lib/ranking-recovery';
 import {derivePulse,pulseBudgetAllows,nationalSelected,type PulseBudget} from '../../../lib/pulse';
 import {recordNotification} from '../../../lib/notification-history';
@@ -87,6 +88,9 @@ export async function GET(request:Request) {
   let sent=0,failed=0;
   // Bounded scan; monitor multiple invocations for larger audiences. All keys
   // share a server-side claim per event/subscription, so overlapping scans dedupe.
+  const pulseNews = await loadPulseNewsAlerts(feed,Date.now()).catch(()=>[]);
+  const newsEventIds = new Set(pulseNews.map(event=>event.id));
+  events.push(...pulseNews);
   stage='deliver-events';let cursor='0';let scanned=0;
   do {
    const [next,items]=await redis('HSCAN',SUBS,cursor,'COUNT',100);cursor=next;
@@ -97,6 +101,8 @@ export async function GET(request:Request) {
      if(!periodicAudit&&previous?.status===current?.status&&previous?.providerStatus===current?.providerStatus&&!events.some(event=>event.id===`game:${observation.gameId}:kickoff`))continue;
      if(!await appendKickoffAudit(record.id,observation.gameId,{kind:'kickoff-observed',runId,...context,...observation,recovery:recovery?.decisions[observation.gameId]??null}))auditHealthy=false;}
     for(const event of events){
+     const isNews = newsEventIds.has(event.id);
+     if(isNews && (Date.now()-startedAt>45_000 || (event.expiresAt!<=Date.now() || !selectedEvent(event,record.preferences))))continue;
      // Re-read immediately before delivery so settings/unsubscribe take effect.
      const current=await loadSubscription(record.id);if(!current)continue;
      if(event.types.every(t=>t.startsWith('pulse'))&&!current.preferences.pulse?.enabled)continue;
@@ -120,11 +126,15 @@ export async function GET(request:Request) {
      }
      const effective=national&&!legacy&&event.pulseContent?{...event,...event.pulseContent}:event;
      const ttl=effective.expiresAt===undefined?300:Math.min(300,Math.floor((effective.expiresAt-Date.now())/1000));if(ttl<=0)continue;
+     const newsBudgetKey = `fd:pulse-news:v1:budget:${current.id}`;
+     const newsBudget = isNews ? Number(await redis('GET',newsBudgetKey).catch(()=>Infinity)||0) : 0;
+     if(isNews && newsBudget>=2)continue;
      const claim=`fd:v05:sent:${record.id}:${event.id}`;
-     if(!await redis('SET',claim,'claimed','NX','EX',60*60*24*400)){await redis('INCR','fd:v05:duplicates-suppressed');await deliveryAudit(current.id,{kind:'duplicate-suppressed',runId,eventId:event.id});continue;}
+     if(!await redis('SET',claim,'claimed','NX','EX',isNews?14*86400:60*60*24*400)){await redis('INCR','fd:v05:duplicates-suppressed');await deliveryAudit(current.id,{kind:'duplicate-suppressed',runId,eventId:event.id});continue;}
      const urgency=types.includes('kickoff')?'high':'normal';
      let deliveryStage='receipt-storage';
      try {
+      if(isNews) await redis('EVAL',"local count=redis.call('INCR',KEYS[1]); if count==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; return count",1,newsBudgetKey,21600);
       const receipt=randomBytes(32).toString('hex');
       await redis('SET',`fd:v05:receipt:${tokenHash(receipt)}`,JSON.stringify({id:current.id,kind:'event',eventId:event.id,types}),'EX',300);
       if(optionalLive){await redis('SET',recentKey,String(Date.now()),'EX',3600);const priorBudget=await redis('GET',budgetKey);const times=(priorBudget?JSON.parse(priorBudget):[]) as number[];await redis('SET',budgetKey,JSON.stringify([...times.filter(at=>at>Date.now()-900000),Date.now()]),'EX',1800);}

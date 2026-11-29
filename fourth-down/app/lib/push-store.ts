@@ -1,3 +1,4 @@
+import {pulseNewsEnabled,pulseNewsTypes,type PulseNewsType} from './pulse-news-preferences';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { PushSubscription } from 'web-push';
 import { pulseTypes,followsType,extraGameTypes,normalizePreferences, type AlertPreferences, type AlertType } from './alerts';
@@ -27,7 +28,7 @@ export function validPushSubscription(s:unknown):s is PushSubscription {
 }
 export function typeFlags(p:AlertPreferences):Record<AlertType,boolean> {
  const extra=Object.fromEntries(extraGameTypes.map(type=>[type,!!(p.myTeams.enabled&&p.favorites.length&&p.gameAlerts?.favorites[type])||!!(p.following?.enabled&&p.following.items.some(f=>f.expiresAt>Date.now()&&followsType(p,f,type)))])) as Record<typeof extraGameTypes[number],boolean>;
- return {...Object.fromEntries(pulseTypes.map(t=>[t,p.pulse?.enabled===true&&p.pulse.categories[t]===true])) as Record<typeof pulseTypes[number],boolean>,...extra,kickoff:!!(p.following?.enabled&&p.following.items.some(f=>f.expiresAt>Date.now()&&followsType(p,f,'kickoff')))||p.myTeams.enabled&&p.favorites.length>0&&p.myTeams.kickoff,final:!!(p.following?.enabled&&p.following.items.some(f=>f.expiresAt>Date.now()&&followsType(p,f,'final')))||p.myTeams.enabled&&p.favorites.length>0&&p.myTeams.final,
+ return {...Object.fromEntries(pulseNewsTypes.map(t=>[t,pulseNewsEnabled(t,p.pulseNews)])) as Record<PulseNewsType,boolean>,...Object.fromEntries(pulseTypes.map(t=>[t,p.pulse?.enabled===true&&p.pulse.categories[t]===true])) as Record<typeof pulseTypes[number],boolean>,...extra,kickoff:!!(p.following?.enabled&&p.following.items.some(f=>f.expiresAt>Date.now()&&followsType(p,f,'kickoff')))||p.myTeams.enabled&&p.favorites.length>0&&p.myTeams.kickoff,final:!!(p.following?.enabled&&p.following.items.some(f=>f.expiresAt>Date.now()&&followsType(p,f,'final')))||p.myTeams.enabled&&p.favorites.length>0&&p.myTeams.final,
  upset:p.breaking.enabled&&p.breaking.upsets,development:p.breaking.enabled&&p.breaking.developments,
  ap:(p.breaking.enabled&&p.breaking.ap)||(p.pulse?.enabled===true&&p.pulse.rankings.ap===true),coaches:(p.breaking.enabled&&p.breaking.coaches)||(p.pulse?.enabled===true&&p.pulse.rankings.coaches===true),cfp:(p.breaking.enabled&&p.breaking.cfp)||(p.pulse?.enabled===true&&p.pulse.rankings.cfp===true)};
 }

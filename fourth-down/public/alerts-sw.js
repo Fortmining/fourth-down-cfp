@@ -8,8 +8,15 @@ function openAlertsDb() {
 }
 function selected(message,p) {
  if(!p)return false;
+ const news=p.pulseNews||{};
+ if(message.test===true&&Object.entries({teamNews:true,playerAvailability:true,rosterRecruiting:false,nationalNews:true}).some(([key,value])=>news[key]??value))return true;
  if(message.test===true)return !!(p.myTeams?.enabled||p.breaking?.enabled||p.following?.enabled||p.pulse?.enabled);
  const types=Array.isArray(message.types)?message.types:[];
+ const newsTeam=message.teamIds?.some(id=>p.favorites?.some(t=>t.id===id)||p.following?.items?.some(f=>f.kind==='team'&&f.id===id&&f.createdAt<=message.observedAt&&f.expiresAt>Date.now()));
+ if((types.includes('newsNational')&&news.nationalNews!==false)||(newsTeam&&(
+  (types.includes('newsTeam')&&news.teamNews!==false)||
+  (types.includes('newsAvailability')&&news.playerAvailability!==false)||
+  (types.includes('newsRecruiting')&&news.rosterRecruiting===true))))return true;
  const gameId=/^game:([^:]+):/.exec(message.id)?.[1];
  const extras=['halftime','close','upsetWatch','confirmedUpset','scoring'];
  const followsType=f=>types.some(t=>f.alerts ? f.alerts[t]===true : (t==='kickoff'||t==='final'?p.gameAlerts?.following?.[t]!==false:extras.includes(t)&&p.gameAlerts?.following?.[t]===true));
@@ -65,7 +72,7 @@ self.addEventListener('push',event=>{
   if(!selected(message,preferences)){db.close();await report('not-selected',scope);return;}
   // Atomic IDB claims survive worker restarts and duplicate provider pushes.
   let fresh;
-  try{fresh=await new Promise(resolve=>{const tx=db.transaction('seen','readwrite');const store=tx.objectStore('seen');const get=store.get(message.id);let claimed=false;get.onsuccess=()=>{if(!get.result){store.put(Date.now(),message.id);claimed=true;}};tx.oncomplete=()=>resolve(claimed);tx.onabort=()=>resolve(null);});}
+  try{fresh=await new Promise(resolve=>{const tx=db.transaction('seen','readwrite');const store=tx.objectStore('seen');const get=store.get(message.id);let claimed=false;get.onsuccess=()=>{if(!get.result||(/^pulse-news:/.test(message.id)&&Date.now()-get.result>=14*86400000)){store.put(Date.now(),message.id);claimed=true;}};tx.oncomplete=()=>resolve(claimed);tx.onabort=()=>resolve(null);});}
   catch{db.close();await report('storage-failed',scope);return;}
   db.close();if(fresh===null){await report('storage-failed',scope);return;}if(!fresh){await report('duplicate',scope);return;}
   try{await self.registration.showNotification(message.title,{body:message.body,icon:'/icons/icon-192.png',badge:'/icons/icon-192.png',tag:message.id,data:{url:message.url},actions:[{action:'settings',title:'Alert settings'}]});}

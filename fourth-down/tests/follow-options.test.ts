@@ -14,7 +14,7 @@ test('per-follow choices normalize strictly and override defaults only for that 
 });
 test('legacy follows inherit v0.7 defaults and explicit all-off stays muted',()=>{
  const p=defaultAlertPreferences();p.following={enabled:true,items:[follow]};assert.equal(selectedEvent(event,p),true);
- p.following.items[0]={...follow,alerts:Object.fromEntries(followAlertTypes.map(t=>[t,false])) as ReturnType<typeof followChoices>};assert.equal(hasAlerts(p),false);assert.equal(selectedEvent(event,p),false);
+ p.following.items[0]={...follow,alerts:Object.fromEntries(followAlertTypes.map(t=>[t,false])) as ReturnType<typeof followChoices>};p.pulseNews!.nationalNews=false;p.pulseNews!.teamNews=false;p.pulseNews!.playerAvailability=false;assert.equal(hasAlerts(p),false);assert.equal(selectedEvent(event,p),false);
  p.favorites=[{id:'1',name:'Permanent'}];p.myTeams={enabled:true,kickoff:true,final:true};assert.equal(selectedEvent(event,p),true);
 });
 test('editing halftime does not reset old kickoff eligibility; newly enabled kickoff cannot catch up',()=>{

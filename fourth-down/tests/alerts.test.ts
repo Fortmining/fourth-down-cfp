@@ -7,8 +7,8 @@ const game=(status='pre'):AlertGame=>({id:'g1',name:'Favorite at Ranked',date:'2
 const poll=(id:Poll['id'],week:number):Poll=>({id,name:id,url:'https://apnews.com',status:'available',week,season:2026,date:new Date(now-(week===8?86400_000:1000)).toISOString(),message:'Published',teams:Array.from({length:25},(_,i)=>({rank:i+1,previous:i+1,teamId:String(i+1),name:`Team ${i+1}`,record:'6-0',conference:'FBS'}))});
 const feed=(status='pre',week=8,offset=0):AlertFeed=>({season:2026,updatedAt:new Date(now+offset).toISOString(),games:[game(status)],polls:[poll('ap',week),poll('coaches',week),{...poll('cfp',week),teams:[],status:'not_published',date:null}]});
 const old=()=>feed('pre',8,-60000);
-test('all categories and subtypes default off; invalid stored values cannot opt in',()=>{
- const p=defaultAlertPreferences();assert.equal(hasAlerts(p),false);
+test('game alerts default off and Pulse news categories use their documented defaults',()=>{
+ const p=defaultAlertPreferences();assert.equal(hasAlerts(p),true);assert.deepEqual(p.pulseNews,{teamNews:true,playerAvailability:true,rosterRecruiting:false,nationalNews:true});
  assert.deepEqual(normalizePreferences({myTeams:{enabled:'true'},favorites:[{id:'script',name:'Bad'}]}),p);
 });
 test('favorite IDs deduplicate and normalize without retaining extra data',()=>{

@@ -1,3 +1,4 @@
+import * as pulseNewsPreferences from '../app/lib/pulse-news-preferences.ts';
 import * as workerDiagnostics from '../app/lib/worker-diagnostics.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +15,7 @@ import * as gameAlerts from '../app/lib/game-alerts.ts';
 import * as recovery from '../app/lib/kickoff-recovery.ts';
 const require=createRequire(import.meta.url);
 const env={UPSTASH_REDIS_REST_URL:'https://test-redis.invalid',UPSTASH_REDIS_REST_TOKEN:'test-only',VAPID_PUBLIC_KEY:'test',VAPID_PRIVATE_KEY:'test',VAPID_SUBJECT:'https://fourth-down-cfp.vercel.app',CRON_SECRET:'test-secret'};
-function harness({resumePublisher,releaseEnabled=false}={}) {
+function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[]}={}) {
  let sendError=null,auditError=false,feedError=false;const news=[];
  const values=new Map(),hashes=new Map(),lists=new Map();const sent=[], commands=[];
  let feed={season:2026,updatedAt:new Date().toISOString(),games:[],polls:[]};
@@ -33,6 +34,7 @@ function harness({resumePublisher,releaseEnabled=false}={}) {
   if(op==='INCR'){const next=Number(values.get(key)||0)+1;values.set(key,next);return next;}
   if(op==='EXPIRE')return 1;
   if(op==='EVAL'){
+   if(args[1].includes("redis.call('INCR'"))return command(['INCR',args[3]]);
    if(args[1].includes("redis.call('LPUSH'")){if(auditError)throw Error('Isolated audit failure');const k=args[3],limit=Number(args[5]);const list=(lists.get(k)||[]).slice(0,limit-1);list.unshift(args[4]);lists.set(k,list);return 1;}
    if(args[1].includes("redis.call('hget'")){const h=hashes.get(args[3]);if(h?.get(args[4])!==args[5])return 0;h.set(args[4],args[6]);return 1;}
    values.delete(args[3]);return 1;
@@ -48,7 +50,7 @@ function harness({resumePublisher,releaseEnabled=false}={}) {
   const exports={};const source=ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
   vm.runInNewContext(source,{exports,process:{env:{...env,...(releaseEnabled?{FOURTH_DOWN_RESUME_RELEASE:"confirmed-2026-v1"}:{})}},Buffer,URL,Request,Response,AbortSignal,Date,console,
    fetch:async(_url,options)=>json({result:command(JSON.parse(options.body))}),
-   require:name=>mapping[name]??(name.includes('worker-diagnostics')?workerDiagnostics:name.includes('ranking-recovery')?rankingRecovery:name.includes('outlook-snapshots')?outlook:name.includes('notification-history')?history:name.includes('lib/pulse')?pulse:name.includes('game-alerts')?gameAlerts:name.includes('kickoff-recovery')?recovery:name.includes('lib/push-store')?store:name.includes('lib/alerts')||name==='./alerts'?alerts:name==='next/server'?{NextResponse:{json}}:require(name))});
+   require:name=>mapping[name]??(name.endsWith('/pulse-news-preferences')?pulseNewsPreferences:name.endsWith('/pulse-news-dispatch')?{loadPulseNewsAlerts:async()=>pulseNewsEvents}:name.includes('worker-diagnostics')?workerDiagnostics:name.includes('ranking-recovery')?rankingRecovery:name.includes('outlook-snapshots')?outlook:name.includes('notification-history')?history:name.includes('lib/pulse')?pulse:name.includes('game-alerts')?gameAlerts:name.includes('kickoff-recovery')?recovery:name.includes('lib/push-store')?store:name.includes('lib/alerts')||name==='./alerts'?alerts:name==='next/server'?{NextResponse:{json}}:require(name))});
   return exports;
  }
  const store=load('app/lib/push-store.ts');
@@ -130,7 +132,7 @@ const routingKickoffDate=new Date(Date.now()-100).toISOString();
 const match=(status='pre')=>({id:'123',name:'One at Two',date:routingKickoffDate,period:status==='in'?1:0,clock:status==='in'?899.95:0,status,providerStatus:status==='post'?'STATUS_FINAL':status==='in'?'STATUS_IN_PROGRESS':'STATUS_SCHEDULED',completed:status==='post',teams:[{id:'1',name:'One',score:'31',winner:status==='post'},{id:'2',name:'Two',score:'28',rank:3}]});
 test('scheduled background test waits, delivers once, and records a distinct receipt only after browser acknowledgement',async()=>{
  const h=harness();await run(h);const p=alerts.defaultAlertPreferences();p.breaking.enabled=true;p.breaking.ap=true;const cap=await subscribe(h,p);
- assert.equal((await h.testDelivery.POST(request({...cap,mode:'background'}))).status,200);
+ assert.equal((await h.testDelivery.POST(request({id:cap.id,token:cap.token,mode:'background'}))).status,200);
  assert.equal((await run(h)).status,200);assert.equal(h.sent.length,0,'not sent while user is closing the app');
  const queued=h.hashes.get('fd:v05:background-tests');const job=JSON.parse(queued.get(cap.id));job.dueAt=Date.now()-1;queued.set(cap.id,JSON.stringify(job));
  assert.equal((await run(h)).status,200);assert.equal(h.sent.length,1);assert.equal(h.sent[0].payload.test,true);assert.match(h.sent[0].payload.title,/Background test/);
@@ -142,9 +144,9 @@ test('scheduled background test waits, delivers once, and records a distinct rec
 test('scheduled tests expire and respect unsubscribe or all categories muted before dispatch',async()=>{
  for(const condition of ['expired','unsubscribed','muted']){
   const h=harness();await run(h);const p=alerts.defaultAlertPreferences();p.breaking.enabled=true;p.breaking.ap=true;const cap=await subscribe(h,p);
-  await h.testDelivery.POST(request({...cap,mode:'background'}));const queued=h.hashes.get('fd:v05:background-tests');const job=JSON.parse(queued.get(cap.id));job.dueAt=Date.now()-1;if(condition==='expired')job.expiresAt=Date.now()-1;queued.set(cap.id,JSON.stringify(job));
+  await h.testDelivery.POST(request({id:cap.id,token:cap.token,mode:'background'}));const queued=h.hashes.get('fd:v05:background-tests');const job=JSON.parse(queued.get(cap.id));job.dueAt=Date.now()-1;if(condition==='expired')job.expiresAt=Date.now()-1;queued.set(cap.id,JSON.stringify(job));
   if(condition==='unsubscribed')await h.subscription.POST(request({action:'delete',...cap}));
-  if(condition==='muted')await h.subscription.POST(request({action:'update',...cap,subscription:{...endpoint,endpoint:endpoint.endpoint+'test'},preferences:alerts.defaultAlertPreferences()}));
+  if(condition==='muted')await h.subscription.POST(request({action:'update',...cap,subscription:{...endpoint,endpoint:endpoint.endpoint+'test'},preferences:{...alerts.defaultAlertPreferences(),pulseNews:{teamNews:false,playerAvailability:false,rosterRecruiting:false,nationalNews:false}}}));
   await run(h);assert.equal(h.sent.length,0,condition);assert.equal(queued.size,0);
  }
 });
@@ -177,7 +179,7 @@ test('provider expiration removes endpoints and ambiguous delivery failures neve
 
 test('a failed background test does not prevent real event processing or the next baseline',async()=>{
  const h=harness();h.setFeed(snapshot([match('in')],[],-60000));await run(h);const p=alerts.defaultAlertPreferences();p.favorites=[{id:'1',name:'One'}];p.myTeams.enabled=true;p.myTeams.final=true;const cap=await subscribe(h,p);
- await h.testDelivery.POST(request({...cap,mode:'background'}));const jobs=h.hashes.get('fd:v05:background-tests');const job=JSON.parse(jobs.get(cap.id));job.dueAt=Date.now()-1;jobs.set(cap.id,JSON.stringify(job));
+ await h.testDelivery.POST(request({id:cap.id,token:cap.token,mode:'background'}));const jobs=h.hashes.get('fd:v05:background-tests');const job=JSON.parse(jobs.get(cap.id));job.dueAt=Date.now()-1;jobs.set(cap.id,JSON.stringify(job));
  h.setSendError(new Error('ambiguous timeout'));h.setFeed(snapshot([match('post')],[],10));const response=await run(h);assert.equal(response.status,502);assert.equal(h.sent.length,2);assert.equal(h.sent[0].payload.test,true);assert.equal(h.sent[1].payload.id,'game:123:final');assert.equal(JSON.parse(h.values.get('fd:v05:baseline')).games[0].status,'post');
 });
 
@@ -472,4 +474,27 @@ test('quiet, scheduled and overlapping dispatches have bounded Redis usage',asyn
   assert.equal((await skipped.json()).skipped,'Already running');
   assert.equal(printCommandCount('overlapping',h),6);
  }
+});
+
+test('Pulse news uses existing subscriptions, provider claims and receipts without opting muted devices in',async()=>{
+ const events=[];
+ const h=harness({pulseNewsEvents:events});
+ await run(h);
+ for(const [device,team,enabled] of [['vols','2633',true],['muted','2633',false],['other','194',true]]){
+  const preferences=alerts.defaultAlertPreferences();
+  preferences.favorites=[{id:team,name:'Favorite'}];
+  preferences.pulseNews.playerAvailability=enabled;
+  await subscribe(h,preferences,device);
+ }
+ const observedAt=Date.now()+1;
+ events.push({id:'pulse-news:tennessee-example-out',types:['newsAvailability'],teamIds:['2633'],
+  title:'Example Runner · out',body:'Official SEC game availability',url:'/team/2633#availability',
+  observedAt,expiresAt:observedAt+120000});
+ await run(h);
+ await run(h);
+ assert.equal(h.sent.length,1);
+ assert.ok(h.sent[0].s.endpoint.endsWith('vols'));
+ assert.equal(h.sent[0].payload.url,'/team/2633#availability');
+ assert.equal((await h.receipt.POST(request({receipt:h.sent[0].payload.receipt}))).status,200);
+ assert.ok(h.hashes.get('fd:v05:verified-types').get('newsAvailability'));
 });

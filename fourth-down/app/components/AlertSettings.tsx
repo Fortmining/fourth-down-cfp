@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {pulseNewsDefaults,pulseNewsLabels,pulseNewsSetting,pulseNewsTypes} from '../lib/pulse-news-preferences';
 import { defaultGameAlerts,defaultAlertPreferences,hasAlerts,normalizePreferences,type AlertPreferences } from '../lib/alerts';
 import {DRAFT,persistNotifications,writeWorker} from '../lib/notification-client';
 import PulsePreferences from './PulsePreferences';
@@ -81,7 +82,7 @@ export default function AlertSettings({teams}:Props) {
  async function unsubscribe() {
   if(working.current)return;working.current=true;setBusy(true);setStatus('');
   try{
-   const off={...preferences,pulse:preferences.pulse?{...preferences.pulse,enabled:false}:undefined,following:{...preferences.following!,enabled:false},myTeams:{...preferences.myTeams,enabled:false},breaking:{...preferences.breaking,enabled:false}};
+   const off={...preferences,pulseNews:{teamNews:false,playerAvailability:false,rosterRecruiting:false,nationalNews:false},pulse:preferences.pulse?{...preferences.pulse,enabled:false}:undefined,following:{...preferences.following!,enabled:false},myTeams:{...preferences.myTeams,enabled:false},breaking:{...preferences.breaking,enabled:false}};
    change(off);
    if('serviceWorker' in navigator)await writeWorker(off);
    if(control){
@@ -111,6 +112,14 @@ export default function AlertSettings({teams}:Props) {
    {!supported&&<p>This browser does not expose Web Push here. Use an up-to-date supported browser on HTTPS; private browsing or managed policies may restrict notifications.</p>}
    <details><summary>Browser &amp; background delivery help</summary><p>No installation required. Choose alerts below; Enable Desktop Notifications saves those choices for this browser. Each device and browser has its own subscription and preferences; enabling or disabling this browser does not change your iPhone.</p><p>Chrome, Edge and Firefox support standard Web Push where enabled. Safari requires compatible macOS and Safari versions (Safari 16.1+ on macOS Ventura or later). Browser capability checks determine availability.</p><p>Closing this tab can still allow delivery. Fully quitting the browser, sleeping the computer, private browsing, enterprise policies, Focus / Do Not Disturb, battery settings and OS notification permissions may delay or block it. Firefox normally needs to remain running. Check macOS System Settings → Notifications or Windows Settings → System → Notifications as well as this browser’s site permissions.</p><p>A successful test submission means the push provider accepted it, not that the computer displayed it. Use Inspect this device below for worker and display acknowledgments; only you can confirm seeing the OS notification.</p></details>
   </section>}
+  <details className="notificationSection"><summary>Pulse news<span className="settingDisclosure" aria-hidden="true"/></summary>
+   <fieldset disabled={!ready||busy}><legend>Pulse news alerts</legend>
+    <div className="alertTypeChoices">{pulseNewsTypes.map(type=>{
+     const key=pulseNewsSetting(type);
+     return <label key={type}><input type="checkbox" checked={(preferences.pulseNews??pulseNewsDefaults)[key]} onChange={e=>change({...preferences,pulseNews:{...(preferences.pulseNews??pulseNewsDefaults),[key]:e.target.checked}})}/>{pulseNewsLabels[type]}</label>;
+    })}</div>
+   </fieldset>
+  </details>
   <PulsePreferences value={preferences.pulse} disabled={!ready||busy} onChange={pulse=>change({...preferences,pulse})}/>
   <details className="notificationSection"><summary>Temporary follows<span className="settingDisclosure" aria-hidden="true"/></summary><fieldset className="followingAlert" disabled={!ready||busy}><legend>Temporary Following</legend><label className="alertToggle"><input type="checkbox" checked={preferences.following?.enabled===true} onChange={e=>{followingEdited.current=true;localStorage.setItem('fourth-down-follow-master-draft','true');change({...preferences,following:{items:preferences.following?.items||[],enabled:e.target.checked}});}}/><span><b>Following alerts</b><small>Choose defaults for follows without individual choices. Manage each follow in Following. Independent of permanent favorites and rankings.</small></span></label><p>Game and team dialogs have individual choices. This switch pauses all follow alerts.</p><div className="alertTypeChoices">{(['kickoff','final'] as const).map(type=><label key={type}><input type="checkbox" aria-label={`Temporary follows · ${type==='kickoff'?'Kickoff confirmed':'Final scores'}`} checked={preferences.gameAlerts?.following[type]!==false} onChange={e=>gameType('following',type,e.target.checked)}/>{type==='kickoff'?'Kickoff confirmed':'Final scores'}</label>)}</div>{gameChoices('following')}</fieldset></details>
   <div className="alertCategories">

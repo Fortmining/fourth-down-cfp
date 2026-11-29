@@ -1,9 +1,10 @@
+import {isPulseNewsType,normalizePulseNews,pulseNewsDefaults,pulseNewsEnabled,pulseNewsTypes,type PulseNewsPreferences,type PulseNewsType} from './pulse-news-preferences.ts';
 import type { Ranked } from "./model";
 import type {SourceFetchTrace} from './live-feed';
 export {pulseTypes,defaultPulse} from './pulse-preferences.ts';
 import {defaultPulse,normalizePulse,pulseTypes,type PulsePreferences,type PulseType} from './pulse-preferences.ts';
 import type { Poll, SourceId } from './rankings';
-export type AlertType = PulseType | 'halftime' | 'close' | 'upsetWatch' | 'confirmedUpset' | 'scoring' | 'kickoff' | 'final' | 'upset' | 'development' | 'ap' | 'coaches' | 'cfp';
+export type AlertType = PulseNewsType | PulseType | 'halftime' | 'close' | 'upsetWatch' | 'confirmedUpset' | 'scoring' | 'kickoff' | 'final' | 'upset' | 'development' | 'ap' | 'coaches' | 'cfp';
 export const followAlertTypes=['kickoff','halftime','close','scoring','final','upsetWatch','confirmedUpset'] as const;
 export type FollowAlertType=typeof followAlertTypes[number];
 export type FollowChoices=Record<FollowAlertType,boolean>;
@@ -14,6 +15,7 @@ export type GameAlertChoices={favorites:Record<ExtraGameType,boolean>;following:
 export function defaultGameAlerts():GameAlertChoices {const off={halftime:false,close:false,upsetWatch:false,confirmedUpset:false,scoring:false};return {favorites:{...off},following:{...off,kickoff:true,final:true}};}
 export type AlertPreferences = {
  pulse?:PulsePreferences;
+ pulseNews?:PulseNewsPreferences;
  gameAlerts?:GameAlertChoices;
  following?:{enabled:boolean;items:TemporaryFollow[]};
  version: 1; favorites: {id:string; name:string}[];
@@ -21,12 +23,13 @@ export type AlertPreferences = {
  breaking: {enabled:boolean; upsets:boolean; developments:boolean; ap:boolean; coaches:boolean; cfp:boolean};
 };
 export function defaultAlertPreferences(): AlertPreferences {
- return {version:1,pulse:defaultPulse(),gameAlerts:defaultGameAlerts(),following:{enabled:false,items:[]},favorites:[],myTeams:{enabled:false,kickoff:false,final:false},breaking:{enabled:false,upsets:false,developments:false,ap:false,coaches:false,cfp:false}};
+ return {version:1,pulseNews:{...pulseNewsDefaults},pulse:defaultPulse(),gameAlerts:defaultGameAlerts(),following:{enabled:false,items:[]},favorites:[],myTeams:{enabled:false,kickoff:false,final:false},breaking:{enabled:false,upsets:false,developments:false,ap:false,coaches:false,cfp:false}};
 }
 export function normalizePreferences(input: unknown): AlertPreferences {
  const p = (input && typeof input==='object' ? input : {}) as Partial<AlertPreferences>;
  const d=defaultAlertPreferences();const bool=(value:unknown)=>value===true;
  d.pulse=normalizePulse(p.pulse);
+ d.pulseNews=normalizePulseNews(p.pulseNews);
  const ids=new Set<string>();
  d.favorites=(Array.isArray(p.favorites)?p.favorites:[]).filter(t=>t && typeof t.id==='string' && /^\d{1,12}$/.test(t.id) && typeof t.name==='string' && t.name.length>0 && t.name.length<=120 && !ids.has(t.id) && !!ids.add(t.id)).slice(0,20).map(t=>({id:t.id,name:t.name}));
  for(const key of ['enabled','kickoff','final'] as const)d.myTeams[key]=bool(p.myTeams?.[key]);
@@ -43,7 +46,7 @@ export function normalizePreferences(input: unknown): AlertPreferences {
 export function followChoices(p:AlertPreferences,f?:TemporaryFollow):FollowChoices {return Object.fromEntries(followAlertTypes.map(t=>[t,f?.alerts ? f.alerts[t]===true : (t==='kickoff'||t==='final'?p.gameAlerts?.following[t]!==false:p.gameAlerts?.following[t]===true)])) as FollowChoices;}
 export function followsType(p:AlertPreferences,f:TemporaryFollow,t:string){return followAlertTypes.includes(t as FollowAlertType)&&followChoices(p,f)[t as FollowAlertType];}
 export function hasAlerts(p:AlertPreferences) {
- return !!(p.pulse?.enabled&&(pulseTypes.some(t=>p.pulse?.categories[t])||Object.values(p.pulse.rankings).some(Boolean)))||!!(p.following?.enabled && p.following.items.some(f=>f.expiresAt>Date.now()&&followAlertTypes.some(t=>followsType(p,f,t)))) || (p.myTeams.enabled && p.favorites.length>0 && (p.myTeams.kickoff||p.myTeams.final||extraGameTypes.some(t=>p.gameAlerts?.favorites[t]))) ||
+ return pulseNewsTypes.some(t=>pulseNewsEnabled(t,p.pulseNews)&&(t==='newsNational'||p.favorites.length>0||p.following?.items.some(f=>f.kind==='team'&&f.expiresAt>Date.now())))||!!(p.pulse?.enabled&&(pulseTypes.some(t=>p.pulse?.categories[t])||Object.values(p.pulse.rankings).some(Boolean)))||!!(p.following?.enabled && p.following.items.some(f=>f.expiresAt>Date.now()&&followAlertTypes.some(t=>followsType(p,f,t)))) || (p.myTeams.enabled && p.favorites.length>0 && (p.myTeams.kickoff||p.myTeams.final||extraGameTypes.some(t=>p.gameAlerts?.favorites[t]))) ||
  (p.breaking.enabled && (p.breaking.upsets||p.breaking.developments||p.breaking.ap||p.breaking.coaches||p.breaking.cfp));
 }
 export type AlertGame={id:string;date:string;name:string;status:string;providerStatus?:string;completed?:boolean;period?:number;clock?:number;teams:{id:string;name:string;score?:string;rank?:number|null;winner?:boolean}[]};
@@ -119,6 +122,8 @@ export function deriveAlertEvents(previous:AlertFeed|null,current:AlertFeed,news
  return events;
 }
 export function selectedEvent(e:AlertEvent,p:AlertPreferences):boolean {
+ const activeTeam=e.teamIds.some(id=>p.favorites.some(t=>t.id===id)||(p.following?.items||[]).some(f=>f.kind==='team'&&f.id===id&&f.createdAt<=e.observedAt&&f.expiresAt>Date.now()));
+ if(e.types.some(t=>isPulseNewsType(t)&&pulseNewsEnabled(t,p.pulseNews)&&(t==='newsNational'||activeTeam)))return true;
  const gameId=/^game:([^:]+):/.exec(e.id)?.[1];
  const followed=p.following?.enabled && p.following.items.some(f=>e.types.some(t=>followsType(p,f,t)) &&
   f.createdAt<=(e.eligibilityAt??e.observedAt) && f.expiresAt>Math.max(e.observedAt,Date.now()) &&
