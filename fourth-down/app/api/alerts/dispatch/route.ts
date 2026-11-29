@@ -4,24 +4,20 @@ import {derivePulse,pulseBudgetAllows,nationalSelected,type PulseBudget} from '.
 import {recordNotification} from '../../../lib/notification-history';
 import {outlookSnapshot,compareOutlooks} from '../../../lib/outlook-snapshots';
 import { NextResponse } from 'next/server';
-import { timingSafeEqual,randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import webpush from 'web-push';
 import {loadLiveFeed} from '../../../lib/live-feed';
 import { alertFeedGate,deriveAlertEvents,selectedEvent,hasAlerts,remainingFollows,type AlertFeed,type ConfirmedDevelopment } from '../../../lib/alerts';
-import { appendDeliveryAudit,appendKickoffAudit,appendSchedulerAudit,loadSubscription,pushConfigured,redis,SUBS,tokenHash,type SavedSubscription } from '../../../lib/push-store';
+import { appendDeliveryAudit,appendKickoffAudit,appendSchedulerAudit,cronAuthorized,loadSubscription,pushConfigured,redis,SUBS,tokenHash,type SavedSubscription } from '../../../lib/push-store';
 import {kickoffFeedObservations,kickoffObservations,notificationEligibility} from '../../../lib/kickoff-diagnostics';
 import {deriveGameAlerts,gameAlertRate} from '../../../lib/game-alerts';
 import {recoverKickoffs} from '../../../lib/kickoff-recovery';
 import developments from '../../../data/confirmed-developments.json';
 export const dynamic='force-dynamic';
 export const maxDuration=60;
-function authorized(request:Request) {
- const a=Buffer.from(request.headers.get('authorization')||'');const b=Buffer.from(`Bearer ${process.env.CRON_SECRET||''}`);
- return !!process.env.CRON_SECRET&&a.length===b.length&&timingSafeEqual(a,b);
-}
 export async function GET(request:Request) {
  const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
- if(!authorized(request))return json({error:'Not authorized'},401);
+ if(!cronAuthorized(request))return json({error:'Not authorized'},401);
  if(!pushConfigured())return json({error:'Push configuration incomplete'},503);
  const owner=randomBytes(16).toString('hex');
  const lock='fd:v05:dispatch-lock';let locked=false;

@@ -16,7 +16,7 @@ import * as gameAlerts from '../app/lib/game-alerts.ts';
 import * as recovery from '../app/lib/kickoff-recovery.ts';
 const require=createRequire(import.meta.url);
 const env={UPSTASH_REDIS_REST_URL:'https://test-redis.invalid',UPSTASH_REDIS_REST_TOKEN:'test-only',VAPID_PUBLIC_KEY:'test',VAPID_PRIVATE_KEY:'test',VAPID_SUBJECT:'https://fourth-down-cfp.vercel.app',CRON_SECRET:'test-secret'};
-function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[],sourcePacket}={}) {
+function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[],sourcePacket,previewEnv}={}) {
  let sendError=null,auditError=false,feedError=false;const news=[];
  const afterTasks=[];
  const values=new Map(),hashes=new Map(),lists=new Map();const sent=[], commands=[];
@@ -50,7 +50,7 @@ function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[],source
  }
  function load(path,mapping={}){
   const exports={};const source=ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
-  vm.runInNewContext(source,{exports,process:{env:{...env,...(sourcePacket?{VERCEL_ENV:"preview",FOURTH_DOWN_PULSE_NEWS_PUSH:"isolated-preview-v1"}:{}),...(releaseEnabled?{FOURTH_DOWN_RESUME_RELEASE:"confirmed-2026-v1"}:{})}},Buffer,URL,Request,Response,AbortSignal,Date,console,
+  vm.runInNewContext(source,{exports,process:{env:{...env,...previewEnv,...(sourcePacket?{VERCEL_ENV:"production"}:{}),...(releaseEnabled?{FOURTH_DOWN_RESUME_RELEASE:"confirmed-2026-v1"}:{})}},Buffer,URL,Request,Response,AbortSignal,Date,console,
    fetch:async(_url,options)=>json({result:command(JSON.parse(options.body))}),
    require:name=>mapping[name]??(name.endsWith('/pulse-news-preferences')?pulseNewsPreferences:name.endsWith('/pulse-news-dispatch')?{loadPulseNewsAlerts:async()=>pulseNewsEvents}:name.includes('worker-diagnostics')?workerDiagnostics:name.includes('ranking-recovery')?rankingRecovery:name.includes('outlook-snapshots')?outlook:name.includes('notification-history')?history:name.includes('lib/pulse')?pulse:name.includes('game-alerts')?gameAlerts:name.includes('kickoff-recovery')?recovery:name.includes('lib/push-store')?store:name.includes('lib/alerts')||name==='./alerts'?alerts:name==='next/server'?{NextResponse:{json}}:require(name))});
   return exports;
@@ -538,4 +538,22 @@ test('scheduled Pulse refresh classifies source stories, caches results and caps
  await run(h);
  assert.equal(h.sent.length,3);
  assert.ok(h.sent[2].payload.types.includes('final'));
+});
+
+test('Preview dispatch requires its own authorization and scopes plain and script keys',async()=>{
+ const previewEnv={VERCEL_ENV:'preview',FOURTH_DOWN_PULSE_NEWS_PUSH:'isolated-preview-v1',
+  PULSE_PREVIEW_REDIS_URL:'https://preview-redis.invalid',PULSE_PREVIEW_REDIS_TOKEN:'preview-only',
+  PULSE_PREVIEW_DISPATCH_SECRET:'preview-secret'};
+ const h=harness({previewEnv});
+ assert.equal((await run(h)).status,401);
+ assert.equal(h.commands.length,0);
+ await h.store.redis('SET','fd:v05:baseline','preview');
+ assert.equal(h.values.get('fd-preview:pulse85:fd:v05:baseline'),'preview');
+ assert.equal(h.values.has('fd:v05:baseline'),false);
+ await h.store.redis('EVAL',"return redis.call('del',KEYS[1])",1,'fd:v05:baseline');
+ assert.equal(h.values.has('fd-preview:pulse85:fd:v05:baseline'),false);
+ await assert.rejects(h.store.redis('FLUSHDB'),/Unsupported Preview/);
+ const unconfigured=harness({previewEnv:{VERCEL_ENV:'preview'}});
+ assert.equal(unconfigured.store.pushConfigured(),false);
+ await assert.rejects(unconfigured.store.redis('GET','fd:v05:baseline'),/Storage unavailable/);
 });
