@@ -88,7 +88,7 @@ export async function GET(request:Request) {
   let sent=0,failed=0;
   // Bounded scan; monitor multiple invocations for larger audiences. All keys
   // share a server-side claim per event/subscription, so overlapping scans dedupe.
-  const pulseNews = await loadPulseNewsAlerts(feed,Date.now()).catch(()=>[]);
+  const pulseNews = await loadPulseNewsAlerts(feed,Date.now()).catch(async()=>{await schedulerAudit({kind:"pulse-news-cache-unavailable"});return [];});
   const newsEventIds = new Set(pulseNews.map(event=>event.id));
   events.push(...pulseNews);
   stage='deliver-events';let cursor='0';let scanned=0;

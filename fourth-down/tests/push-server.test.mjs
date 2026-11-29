@@ -1,3 +1,4 @@
+import * as pulseClassifier from '../app/lib/pulse-news-alerts.ts';
 import * as pulseNewsPreferences from '../app/lib/pulse-news-preferences.ts';
 import * as workerDiagnostics from '../app/lib/worker-diagnostics.ts';
 import {test} from 'node:test';
@@ -15,8 +16,9 @@ import * as gameAlerts from '../app/lib/game-alerts.ts';
 import * as recovery from '../app/lib/kickoff-recovery.ts';
 const require=createRequire(import.meta.url);
 const env={UPSTASH_REDIS_REST_URL:'https://test-redis.invalid',UPSTASH_REDIS_REST_TOKEN:'test-only',VAPID_PUBLIC_KEY:'test',VAPID_PRIVATE_KEY:'test',VAPID_SUBJECT:'https://fourth-down-cfp.vercel.app',CRON_SECRET:'test-secret'};
-function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[]}={}) {
+function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[],sourcePacket}={}) {
  let sendError=null,auditError=false,feedError=false;const news=[];
+ const afterTasks=[];
  const values=new Map(),hashes=new Map(),lists=new Map();const sent=[], commands=[];
  let feed={season:2026,updatedAt:new Date().toISOString(),games:[],polls:[]};
  const json=(body,init)=>new Response(JSON.stringify(body),{status:init?.status||200,headers:init?.headers});
@@ -48,7 +50,7 @@ function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[]}={}) {
  }
  function load(path,mapping={}){
   const exports={};const source=ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
-  vm.runInNewContext(source,{exports,process:{env:{...env,...(releaseEnabled?{FOURTH_DOWN_RESUME_RELEASE:"confirmed-2026-v1"}:{})}},Buffer,URL,Request,Response,AbortSignal,Date,console,
+  vm.runInNewContext(source,{exports,process:{env:{...env,...(sourcePacket?{VERCEL_ENV:"preview",FOURTH_DOWN_PULSE_NEWS_PUSH:"isolated-preview-v1"}:{}),...(releaseEnabled?{FOURTH_DOWN_RESUME_RELEASE:"confirmed-2026-v1"}:{})}},Buffer,URL,Request,Response,AbortSignal,Date,console,
    fetch:async(_url,options)=>json({result:command(JSON.parse(options.body))}),
    require:name=>mapping[name]??(name.endsWith('/pulse-news-preferences')?pulseNewsPreferences:name.endsWith('/pulse-news-dispatch')?{loadPulseNewsAlerts:async()=>pulseNewsEvents}:name.includes('worker-diagnostics')?workerDiagnostics:name.includes('ranking-recovery')?rankingRecovery:name.includes('outlook-snapshots')?outlook:name.includes('notification-history')?history:name.includes('lib/pulse')?pulse:name.includes('game-alerts')?gameAlerts:name.includes('kickoff-recovery')?recovery:name.includes('lib/push-store')?store:name.includes('lib/alerts')||name==='./alerts'?alerts:name==='next/server'?{NextResponse:{json}}:require(name))});
   return exports;
@@ -59,12 +61,17 @@ function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[]}={}) {
  const subscription=load('app/api/alerts/subscription/route.ts');
  const config=load('app/api/alerts/config/route.ts');
  const kickoffDiagnostics=load('app/lib/kickoff-diagnostics.ts');
- const dispatcher=load('app/api/alerts/dispatch/route.ts',{'../../../lib/playoff/resume-production':{publishReleasedResumes:async(...args)=>resumePublisher(...args)},'../../../lib/kickoff-diagnostics':kickoffDiagnostics,'../../../lib/live-feed':{loadLiveFeed:async options=>{assert.equal(options?.forAlerts,true);if(options.resumeCapture)options.resumeCapture.batch={controlled:true};return feedError?json({error:'Fixture outage'},{status:503}):json(feed);}},'../../../data/confirmed-developments.json':news, 'web-push':{setVapidDetails(){},async sendNotification(s,payload,options){sent.push({s,payload:JSON.parse(payload),options});if(sendError)throw sendError;return {statusCode:201};}}});
+ const pulseLoader=sourcePacket ? load('app/lib/pulse-news-dispatch.ts',{
+  'next/server':{after:task=>afterTasks.push(task)}, './push-store':store,
+  './cfbd-http-reader':{}, './news-pulse-service':{newsPacket:sourcePacket},
+  './pulse-news-alerts':pulseClassifier, './sec-availability':{hasSecAvailability:()=>false},
+ }) : {loadPulseNewsAlerts:async()=>pulseNewsEvents};
+ const dispatcher=load('app/api/alerts/dispatch/route.ts',{'../../../lib/pulse-news-dispatch':pulseLoader,'../../../lib/playoff/resume-production':{publishReleasedResumes:async(...args)=>resumePublisher(...args)},'../../../lib/kickoff-diagnostics':kickoffDiagnostics,'../../../lib/live-feed':{loadLiveFeed:async options=>{assert.equal(options?.forAlerts,true);if(options.resumeCapture)options.resumeCapture.batch={controlled:true};return feedError?json({error:'Fixture outage'},{status:503}):json(feed);}},'../../../data/confirmed-developments.json':news, 'web-push':{setVapidDetails(){},async sendNotification(s,payload,options){sent.push({s,payload:JSON.parse(payload),options});if(sendError)throw sendError;return {statusCode:201};}}});
  const sender={'web-push':{setVapidDetails(){},async sendNotification(s,payload,options){sent.push({s,payload:JSON.parse(payload),options});if(sendError)throw sendError;}}};
  const testDelivery=load('app/api/alerts/test/route.ts',sender);
  const receipt=load('app/api/alerts/receipt/route.ts');
  const verification=load('app/api/alerts/verification/route.ts');
- return {inbox,verification,news,setFeedError(value){feedError=value;},setAuditError(value){auditError=value;},setSendError(error){sendError=error;},testDelivery,receipt,store,subscription,config,dispatcher,values,hashes,lists,sent,commands,setFeed(next){feed=next;},command};
+ return {afterTasks,inbox,verification,news,setFeedError(value){feedError=value;},setAuditError(value){auditError=value;},setSendError(error){sendError=error;},testDelivery,receipt,store,subscription,config,dispatcher,values,hashes,lists,sent,commands,setFeed(next){feed=next;},command};
 }
 const request=(data,origin='https://fourth-down-cfp.vercel.app')=>new Request('https://fourth-down-cfp.vercel.app/api/alerts/subscription',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify(data)});
 const endpoint={endpoint:'https://fcm.googleapis.com/fcm/send/test',keys:{p256dh:'B'.repeat(87),auth:'A'.repeat(22)}};
@@ -499,4 +506,36 @@ test('Pulse news uses existing subscriptions, provider claims and receipts witho
  assert.ok(h.hashes.get('fd:v05:verified-types').get('newsAvailability'));
  const response=await h.verification.GET(new Request('https://fourth-down-cfp.vercel.app/api/alerts/verification',{headers:{authorization:'Bearer test-secret'}}));
  assert.equal((await response.json()).enabledDeviceCounts.newsAvailability,2);
+});
+
+test('scheduled Pulse refresh classifies source stories, caches results and caps sends without muting a game final',async()=>{
+ const items=[];
+ const h=harness({sourcePacket:async()=>({mode:'live',items})});
+ await run(h);
+ await h.afterTasks.shift()();
+ const preferences=alerts.defaultAlertPreferences();
+ preferences.favorites=[{id:'2633',name:'Tennessee'}];
+ preferences.myTeams={enabled:true,kickoff:false,final:true};
+ await subscribe(h,preferences,'pulse-integration');
+ const game={...match('in'),teams:[{id:'2633',name:'Tennessee',score:'31',winner:true},{id:'2',name:'Opponent',score:'10',winner:false}]};
+ h.setFeed(snapshot([game],[],-5000));
+ const at=new Date(Date.now()+1).toISOString();
+ for(const [sourceId,player] of [['espn-ncf','Example Runner'],['fox-cfb','Example Runner'],['espn-ncf','Second Runner'],['fox-cfb','Third Runner']]){
+  items.push({id:player.replace(' ','-'),sourceId,sourceName:sourceId,kind:'news',teamIds:['2633'],
+   title:`${player} ruled out with ankle injury`,publishedAt:at,matchEvidence:[],contentEvidence:{resourceType:'article'}});
+ }
+ h.values.delete('fd:pulse-news:v1:check');
+ await new Promise(resolve=>setTimeout(resolve,5));
+ await run(h);
+ assert.equal(h.sent.length,0);
+ await h.afterTasks.shift()();
+ assert.equal(JSON.parse(h.values.get('fd:pulse-news:v1:events')).length,3);
+ await run(h);
+ await run(h);
+ assert.equal(h.sent.length,2);
+ assert.ok(h.sent.every(item=>item.payload.types.includes('newsAvailability')&&item.payload.url.startsWith('/pulse/story/')));
+ h.setFeed(snapshot([{...game,status:'post',providerStatus:'STATUS_FINAL',completed:true}],[],10));
+ await run(h);
+ assert.equal(h.sent.length,3);
+ assert.ok(h.sent[2].payload.types.includes('final'));
 });
