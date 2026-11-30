@@ -19,7 +19,7 @@ test('authenticated fixed-origin fetch, fresh cache, conditional 304 and concurr
   if(calls===2){assert.equal(headers.get('if-none-match'),'"edition-1"');return new Response(null,{status:304});}
   return ok();
  }});
- assert.deepEqual(await read('2633'),{view,stale:false});
+ assert.deepEqual(await read('2633'),{view,stale:false,lastSuccessfulRefresh:new Date(0).toISOString()});
  await read('2633');assert.equal(calls,1);
  clock=6*hour;await Promise.all([read('2633'),read('2633')]);assert.equal(calls,2);
  clock+=hour;assert.equal((await read('2633')).stale,false);assert.equal(calls,2);
@@ -30,7 +30,7 @@ test('transient outage retains bounded previous edition, backs off, recovers and
  let clock=0,calls=0,fail=false;
  const read=createTeamReader({config:()=>cfg,now:()=>clock,request:async()=>{calls++;if(fail)throw Error('secret upstream body');return ok();}});
  await read('2633');fail=true;clock=6*hour;
- assert.deepEqual(await read('2633'),{view,stale:true});await read('2633');assert.equal(calls,2);
+ assert.deepEqual(await read('2633'),{view,stale:true,lastSuccessfulRefresh:new Date(0).toISOString()});await read('2633');assert.equal(calls,2);
  clock+=60_000;fail=false;assert.equal((await read('2633')).stale,false);
  clock+=25*hour;fail=true;assert.equal((await read('2633')).view,null);
 });

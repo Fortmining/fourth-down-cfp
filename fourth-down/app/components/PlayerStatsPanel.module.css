@@ -1,0 +1,24 @@
+.panel { margin-block: 1.25rem; }
+.panel h2,.profileTop h2 { margin: 0; }
+.source { font-size: .82rem; margin: .35rem 0; color: var(--muted); }
+.groups { display: flex; flex-wrap: wrap; gap: .35rem; margin: .75rem 0; }
+.groups button { min-height: 44px; }
+.groups button[aria-pressed=true] { border-color: var(--mint); color: var(--mint); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,300px),1fr)); gap: .5rem; margin-bottom: .65rem; }
+button.card { display: grid; grid-template-columns: 48px minmax(0,1fr) auto; gap: .55rem; align-items: center; text-align: left; padding: .55rem; min-height: 66px; color: var(--ink); background: var(--panel); border: 1px solid var(--border); border-radius: .65rem; }
+.art { display: grid; place-items: center; width: 48px; height: 48px; border-radius: .5rem; background: var(--panel); border: 1px solid var(--border); font-weight: 800; overflow: hidden; }
+.art img { width: 100%; height: 100%; object-fit: contain; }
+.identity { min-width: 0; overflow-wrap: anywhere; }
+.identity small,.primary small { display: block; font-size: .72rem; color: var(--muted); }
+.primary { text-align: right; }
+.primary strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+dialog.dialog { width: min(440px,calc(100vw - 24px)); max-height: min(78dvh,620px); padding: .85rem; margin: auto; }
+.profileTop { display: grid; grid-template-columns: 48px 1fr 44px; gap: .6rem; align-items: center; }
+.profileTop h2 { font-size: 1.2rem; overflow-wrap: anywhere; }
+.profileTop p { margin: .15rem 0; color: var(--muted); }
+.profileTop button { min-height: 44px; font-size: 1.2rem; }
+.statGroup { margin: .7rem 0; padding-top: .45rem; border-top: 1px solid var(--border); }
+.statGroup h3 { font-size: .9rem; margin: 0 0 .35rem; }
+.statGroup dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .35rem; margin: 0; }
+.statGroup dt { font-size: .75rem; color: var(--muted); }
+.statGroup dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
