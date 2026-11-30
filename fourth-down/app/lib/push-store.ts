@@ -1,16 +1,33 @@
+import {pulseNewsEnabled,pulseNewsTypes,type PulseNewsType} from './pulse-news-preferences';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { PushSubscription } from 'web-push';
 import { pulseTypes,followsType,extraGameTypes,normalizePreferences, type AlertPreferences, type AlertType } from './alerts';
 import type {KickoffAccess} from './kickoff-recovery';
 export const SUBS='fd:v05:subscriptions';
 export type SavedSubscription={id:string;tokenHash:string;subscription:PushSubscription;preferences:AlertPreferences;typeSince:Partial<Record<AlertType,number>>;updatedAt:number;kickoffAccess?:KickoffAccess;gameAccess?:Record<string,number>};
-const storageUrl=()=>process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-const storageToken=()=>process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
-export function pushConfigured() {return !!storageUrl() && !!storageToken() && ['VAPID_PUBLIC_KEY','VAPID_PRIVATE_KEY','VAPID_SUBJECT','CRON_SECRET'].every(key=>!!process.env[key]);}
+const onPreview = () => process.env.VERCEL_ENV === 'preview';
+const isolatedPreview = () => onPreview() && process.env.FOURTH_DOWN_PULSE_NEWS_PUSH === 'isolated-preview-v1';
+const storageUrl=()=>onPreview()?isolatedPreview()?process.env.PULSE_PREVIEW_REDIS_URL:undefined:process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+const storageToken=()=>onPreview()?isolatedPreview()?process.env.PULSE_PREVIEW_REDIS_TOKEN:undefined:process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+const dispatchSecret=()=>onPreview()?isolatedPreview()?process.env.PULSE_PREVIEW_DISPATCH_SECRET:undefined:process.env.CRON_SECRET;
+export function pushConfigured() {return !!storageUrl() && !!storageToken() && !!dispatchSecret() && ['VAPID_PUBLIC_KEY','VAPID_PRIVATE_KEY','VAPID_SUBJECT'].every(key=>!!process.env[key]);}
+
+const previewCommands = new Set(['GET','SET','DEL','EXPIRE','INCR','HGET','HSET','HSETNX','HGETALL','HDEL','HSCAN','LPUSH','LRANGE','LREM','LTRIM','GETDEL']);
+function storageCommand(command:(string|number)[]) {
+ if(!onPreview())return command;
+ const [operation]=command;
+ const script=operation==='EVAL';
+ const count=script?Number(command[2]):1;
+ if((!script&&!previewCommands.has(String(operation)))||!Number.isInteger(count)||count<1)throw Error('Unsupported Preview Redis command');
+ const firstKey=script?3:1;
+ const keys=command.slice(firstKey,firstKey+count);
+ if(keys.length!==count||keys.some(key=>typeof key!=='string'||!key.startsWith('fd:')))throw Error('Unsupported Preview Redis key');
+ return [...command.slice(0,firstKey),...keys.map(key=>'fd-preview:pulse85:'+key),...command.slice(firstKey+count)];
+}
 export async function redis(...command:(string|number)[]) {
  const base=storageUrl();
  if(!base || !base.startsWith('https://') || !storageToken())throw Error('Storage unavailable');
- const r=await fetch(base,{method:'POST',headers:{Authorization:`Bearer ${storageToken()}`,'Content-Type':'application/json'},body:JSON.stringify(command),cache:'no-store',signal:AbortSignal.timeout(5000)});
+ const r=await fetch(base,{method:'POST',headers:{Authorization:`Bearer ${storageToken()}`,'Content-Type':'application/json'},body:JSON.stringify(storageCommand(command)),cache:'no-store',signal:AbortSignal.timeout(5000)});
  if(!r.ok)throw Error('Storage unavailable');
  const data=await r.json();if(data.error)throw Error('Storage unavailable');return data.result;
 }
@@ -27,7 +44,7 @@ export function validPushSubscription(s:unknown):s is PushSubscription {
 }
 export function typeFlags(p:AlertPreferences):Record<AlertType,boolean> {
  const extra=Object.fromEntries(extraGameTypes.map(type=>[type,!!(p.myTeams.enabled&&p.favorites.length&&p.gameAlerts?.favorites[type])||!!(p.following?.enabled&&p.following.items.some(f=>f.expiresAt>Date.now()&&followsType(p,f,type)))])) as Record<typeof extraGameTypes[number],boolean>;
- return {...Object.fromEntries(pulseTypes.map(t=>[t,p.pulse?.enabled===true&&p.pulse.categories[t]===true])) as Record<typeof pulseTypes[number],boolean>,...extra,kickoff:!!(p.following?.enabled&&p.following.items.some(f=>f.expiresAt>Date.now()&&followsType(p,f,'kickoff')))||p.myTeams.enabled&&p.favorites.length>0&&p.myTeams.kickoff,final:!!(p.following?.enabled&&p.following.items.some(f=>f.expiresAt>Date.now()&&followsType(p,f,'final')))||p.myTeams.enabled&&p.favorites.length>0&&p.myTeams.final,
+ return {...Object.fromEntries(pulseNewsTypes.map(t=>[t,pulseNewsEnabled(t,p.pulseNews)])) as Record<PulseNewsType,boolean>,...Object.fromEntries(pulseTypes.map(t=>[t,p.pulse?.enabled===true&&p.pulse.categories[t]===true])) as Record<typeof pulseTypes[number],boolean>,...extra,kickoff:!!(p.following?.enabled&&p.following.items.some(f=>f.expiresAt>Date.now()&&followsType(p,f,'kickoff')))||p.myTeams.enabled&&p.favorites.length>0&&p.myTeams.kickoff,final:!!(p.following?.enabled&&p.following.items.some(f=>f.expiresAt>Date.now()&&followsType(p,f,'final')))||p.myTeams.enabled&&p.favorites.length>0&&p.myTeams.final,
  upset:p.breaking.enabled&&p.breaking.upsets,development:p.breaking.enabled&&p.breaking.developments,
  ap:(p.breaking.enabled&&p.breaking.ap)||(p.pulse?.enabled===true&&p.pulse.rankings.ap===true),coaches:(p.breaking.enabled&&p.breaking.coaches)||(p.pulse?.enabled===true&&p.pulse.rankings.coaches===true),cfp:(p.breaking.enabled&&p.breaking.cfp)||(p.pulse?.enabled===true&&p.pulse.rankings.cfp===true)};
 }
@@ -39,7 +56,7 @@ export function activationTimes(old:SavedSubscription|null,p:AlertPreferences,no
 export async function loadSubscription(id:string):Promise<SavedSubscription|null> {const value=await redis('HGET',SUBS,id);return value?JSON.parse(value):null;}
 export function safePreferences(value:unknown) {return normalizePreferences(value);}
 
-export function cronAuthorized(request:Request) {const a=Buffer.from(request.headers.get('authorization')||'');const b=Buffer.from(`Bearer ${process.env.CRON_SECRET||''}`);return !!process.env.CRON_SECRET&&a.length===b.length&&timingSafeEqual(a,b);}
+export function cronAuthorized(request:Request) {const a=Buffer.from(request.headers.get('authorization')||'');const b=Buffer.from(`Bearer ${dispatchSecret()||''}`);return !!dispatchSecret()&&a.length===b.length&&timingSafeEqual(a,b);}
 
 // Bounded, private audit history survives one-game cleanup. Never store push keys.
 export async function appendDeliveryAudit(id:string,entry:Record<string,unknown>){
@@ -81,6 +98,6 @@ async function appendPrivateAudit(key:string,entry:Record<string,unknown>,limit:
 // Opt-in independent publisher. Existing notification redis() remains unchanged.
 export async function redisWithSignal(signal:AbortSignal,...command:(string|number)[]){
  const base=storageUrl();if(signal.aborted||!base||!base.startsWith('https://')||!storageToken())throw Error('Storage unavailable');
- const r=await fetch(base,{method:'POST',headers:{Authorization:`Bearer ${storageToken()}`,'Content-Type':'application/json'},body:JSON.stringify(command),cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(5000)])});
+ const r=await fetch(base,{method:'POST',headers:{Authorization:`Bearer ${storageToken()}`,'Content-Type':'application/json'},body:JSON.stringify(storageCommand(command)),cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(5000)])});
  if(!r.ok)throw Error('Storage unavailable');const data=await r.json();if(data.error)throw Error('Storage unavailable');return data.result;
 }

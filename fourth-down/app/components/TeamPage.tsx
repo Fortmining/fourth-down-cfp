@@ -27,7 +27,7 @@ function ScheduleCard({game:g,teamId,next=false}:{game:TeamGame;teamId:string;ne
  </article>;
 }
 const prefsKey='fourth-down-alert-preferences-v1';
-export default function TeamPage({id}:{id:string}) {
+export default function TeamPage({id,availabilityUrl}:{id:string;availabilityUrl?:string}) {
  const [data,setData]=useState<TeamDetail|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(true),[revision,setRevision]=useState(0);
  const [appearance,setAppearance]=useState<Appearance>('dark'),[theme,setTheme]=useState('stadium'),[favorite,setFavorite]=useState(false),[message,setMessage]=useState('');
  useEffect(()=>{setAppearance(readAppearance());try{const t=localStorage.getItem('fourth-down-theme');if(t&&['stadium','turf','prime','blue'].includes(t))setTheme(t);setFavorite(normalizePreferences(JSON.parse(localStorage.getItem(prefsKey)||'null')).favorites.some(t=>t.id===id));}catch{}},[id]);
@@ -66,6 +66,7 @@ export default function TeamPage({id}:{id:string}) {
      <h3>Live & upcoming</h3>{upcoming.filter(g=>g.id!==next?.id).map(g=><ScheduleCard key={g.id} game={g} teamId={id}/>)}{!upcoming.length&&<p>No live or upcoming fixtures supplied by ESPN.</p>}
      <h3>Completed games</h3>{completed.map(g=><ScheduleCard key={g.id} game={g} teamId={id}/>)}{!completed.length&&<p>No verified completed games available.</p>}
     </section>
+    {availabilityUrl&&<section id="availability" aria-labelledby="availability-heading"><h2 id="availability-heading">Game availability</h2><a href={availabilityUrl} target="_blank" rel="noreferrer">Official SEC football availability reports</a></section>}
     <TeamPlayerLeaders team={id}/><section id="stats" aria-labelledby="stats-heading"><h2 id="stats-heading">Team statistics</h2><p>2026 regular season{data.statisticsGames!==null&&data.statisticsGames!==undefined?` · ${data.statisticsGames} games in ESPN statistics`:''}. Statistics can lag behind confirmed game results.</p><div className="teamStatsGrid">{data.stats.map(s=><article key={s.id}><h3>{s.label}</h3><strong>{s.value??'Unavailable'}</strong><p>{s.espnRank?`ESPN rank: ${s.espnRank}`:'ESPN rank unavailable'}</p><small>{s.basis}</small></article>)}</div><details><summary>Statistics sources & ranking scope</summary><p>Values and ranks are supplied by ESPN. Its statistics feed does not identify the FBS/FCS ranking scope; those ranks are shown as ESPN ranks only. Verified FBS national and conference statistical ranks are unavailable. No ranks or missing statistics are estimated.</p><p>Defensive sacks, tackles and interceptions are season totals. Points and yards per game are explicitly supplied averages.</p></details></section>
     {NEWS_PILOT_UI&&<NewsPulsePanel teamId={id}/>}
     <details className="teamSources"><summary>Data sources & freshness</summary><p>Assembled {new Date(data.observedAt).toLocaleString(undefined,{timeZoneName:'short'})}. Refreshes every minute while visible. ESPN updates may be delayed. Overview and schedules cache for up to one minute; statistics for five minutes. Website responses can serve the previous minute while refreshing. These are retrieval/assembly timestamps, not ESPN publication times.</p><ul>{data.sources.map(s=><li key={s.url}><a href={s.url} target="_blank" rel="noreferrer">ESPN {s.label} ↗</a></li>)}</ul></details>

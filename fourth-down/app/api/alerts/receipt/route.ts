@@ -1,3 +1,4 @@
+import {isPulseNewsType} from '../../../lib/pulse-news-preferences';
 import {sanitizeWorkerScope} from '../../../lib/worker-diagnostics';
 import { NextResponse } from 'next/server';
 import { appendDeliveryAudit,redis,tokenHash } from '../../../lib/push-store';
@@ -16,7 +17,7 @@ export async function POST(request:Request) {
   const workerScope=sanitizeWorkerScope(scope);
   await appendDeliveryAudit(id,{kind:outcome==='displayed'?'browser-displayed':outcome==='received'?'worker-received':outcome==='storage-failed'||outcome==='display-failed'?'worker-failed':'worker-suppressed',outcome,eventId:kind==='event'?eventId:null,test:kind!=='event',receivedAt:Number.isFinite(receivedAt)&&receivedAt>0?receivedAt:null,scope:workerScope,...deviceEvidence});
   if(outcome!=='displayed')return json({ok:true,outcome});
-  if(kind==='event'&&typeof eventId==='string')for(const type of types)if(['pulseUpset','pulseFinal','pulseClose','pulseInteresting','playoffShakeup','bubbleMovement','halftime','close','upsetWatch','confirmedUpset','scoring','kickoff','final','upset','development','ap','coaches','cfp'].includes(type))await redis('HSET','fd:v05:verified-types',type,JSON.stringify({eventId,at:new Date().toISOString(),...deviceEvidence}));
+  if(kind==='event'&&typeof eventId==='string')for(const type of types)if(isPulseNewsType(type)||['pulseUpset','pulseFinal','pulseClose','pulseInteresting','playoffShakeup','bubbleMovement','halftime','close','upsetWatch','confirmedUpset','scoring','kickoff','final','upset','development','ap','coaches','cfp'].includes(type))await redis('HSET','fd:v05:verified-types',type,JSON.stringify({eventId,at:new Date().toISOString(),...deviceEvidence}));
   if(kind==='background')await redis('SET','fd:v05:last-background-delivery',String(Date.now()),'EX',60*60*24*30);
   await redis('SET',`fd:v05:delivery:${id}`,String(Date.now()),'EX',60*60*24*30);
   await redis('SET','fd:v05:last-verified-delivery',String(Date.now()),'EX',60*60*24*30);
