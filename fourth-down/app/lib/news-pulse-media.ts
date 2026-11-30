@@ -30,3 +30,13 @@ export function newsPreviewImage(item:NewsItem,source:NewsSource,now=Date.now())
  const thumbnail=newsCardImage(item,source,now);if(!thumbnail||!item.image?.previewUrl)return thumbnail;
  try{const url=new URL(item.image.previewUrl);return source.feedPreview&&url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&source.imageHosts?.includes(url.hostname)?url.href:thumbnail;}catch{return thumbnail;}
 }
+
+/** Decode publisher text for React text nodes, without interpreting any HTML. */
+export function newsDisplayText(value:string){
+ const named:Record<string,string>={amp:'&',quot:'"',apos:"'",nbsp:' ',lt:'<',gt:'>'};
+ return value.replace(/&(#(?:x[0-9a-f]+|[0-9]+)|amp|quot|apos|nbsp|lt|gt);/gi,(entity,key:string)=>{
+  if(!key.startsWith('#'))return named[key.toLowerCase()];
+  const code=/^#x/i.test(key)?parseInt(key.slice(2),16):Number(key.slice(1));
+  return code>=32&&code<=0x10ffff&&!(code>=0xd800&&code<=0xdfff)?String.fromCodePoint(code):entity;
+ });
+}

@@ -84,8 +84,9 @@ export function reconcileNews(previous:NewsItem[],incoming:NewsItem[]):NewsItem[
     const key=item.sourceId+':'+item.id,old=rows.get(key);
     if(old&&stamp(old.updatedAt)>stamp(item.updatedAt))continue;
     if(old&&stamp(old.updatedAt)===stamp(item.updatedAt)){
-      const signature=(i:NewsItem)=>JSON.stringify([i.title,i.url,i.kind,i.publishedAt,i.state,i.teamIds,i.gameId,i.summary,i.credit,i.publishedDate,i.image?.url]);
+      const signature=(i:NewsItem)=>JSON.stringify([i.title,i.url,i.kind,i.publishedAt,i.state,i.teamIds,i.gameId,i.summary,i.credit,i.publishedDate]);
       if(signature(old)!==signature(item))rows.set(key,{...old,state:'conflicted'});
+      else if(item.image)rows.set(key,{...old,image:item.image}); // Preview enrichment is not an editorial revision.
       continue;
     }
     // Stable publication identity: revisions cannot rejuvenate an old story.

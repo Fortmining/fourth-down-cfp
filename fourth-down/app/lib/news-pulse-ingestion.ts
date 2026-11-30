@@ -22,6 +22,18 @@ const local=(n:Xml)=>n.name.split(':').at(-1)!;
 const child=(n:Xml,name:string)=>n.children.find(c=>local(c)===name);
 const text=(n:Xml|undefined):string=>n?n.text+n.children.map(text).join(''):'';
 const plain=(value:string,max:number)=>value.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,' ').replace(/<[^>]*>/g,' ').replace(/&(?:nbsp|amp|quot|apos|lt|gt);/g,x=>({'&nbsp;':' ','&amp;':'&','&quot;':'"','&apos;':"'",'&lt;':' ','&gt;':' '}[x]||' ')).replace(/\s+/g,' ').trim().slice(0,max);
+// Yahoo supplies its article photo inside RSS content:encoded, not media:thumbnail.
+// Read only image attributes from the supplied feed; never retain or render the body.
+function yahooFeedPhoto(node:Xml,hosts:readonly string[]){
+ const html=text(child(node,'encoded')).replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,'');
+ for(const [index,match] of [...html.matchAll(/<img\b[^>]{0,4096}>/gi)].entries()){
+  if(index>=20)break;
+  const attrs:Record<string,string>={};
+  for(const a of match[0].matchAll(/([\w:-]+)\s*=\s*(['"])(.*?)\2/g))attrs[a[1].toLowerCase()]=a[3];
+  if(!attrs.src||/subscribe|advertis|tracking|\blogo\b/i.test(attrs.alt||'')||['width','height'].some(key=>/^\d+$/.test(attrs[key]||'')&&Number(attrs[key])<48))continue;
+  try{const url=new URL(decode(attrs.src));if(url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&hosts.includes(url.hostname)&&url.pathname.startsWith('/en/'))return url.href;}catch{}
+ }
+}
 function sourceDate(value:string){const n=Date.parse(value.replace(/\bEDT$/, '-0400').replace(/\bEST$/, '-0500'));return Number.isFinite(n)?new Date(n).toISOString():null;}
 export function parseNewsFeed(input:string,sourceId:string,now:number):NewsItem[]{
  const source=pulseSource(sourceId);if(!source||!(readableSourcePermission(source.permission)||(source.permission==='private-review'&&privateRssReviewEnabled()))||source.adapter!=='rss'||source.availability!=='enabled')throw Error('Source not permission-cleared');const tree=xml(input,source.maxBytes);const document=tree.children[0];const container=local(document)==='rss'?child(document,'channel'):local(document)==='feed'?document:undefined;if(!container)throw Error('Unsupported feed');
@@ -37,7 +49,8 @@ export function parseNewsFeed(input:string,sourceId:string,now:number):NewsItem[
   if(source.metadataPrefix&&credit===source.name)return []; // Syndication requires an actual author byline.
   const media=n.children.flatMap(c=>[c,...c.children]).find(c=>local(c)==='thumbnail'&&c.attrs.url)||n.children.find(c=>local(c)==='enclosure'&&/^image\//.test(c.attrs.type||''));
   let previewImage:Candidate['image'];
-  if(source.feedPreview&&media)try{const image=new URL(media.attrs.url);if(image.protocol==='https:'&&!image.username&&!image.password&&!image.port&&source.imageHosts?.includes(image.hostname))previewImage={url:image.href,contentUrl:url,verifiedAt:new Date(now).toISOString(),permission:'feed-thumbnail',attribution:source.name};}catch{}
+  const feedPhoto=media?.attrs.url||(yahoo?yahooFeedPhoto(n,source.imageHosts||[]):undefined);
+  if(source.feedPreview&&feedPhoto)try{const image=new URL(feedPhoto);if(image.protocol==='https:'&&!image.username&&!image.password&&!image.port&&source.imageHosts?.includes(image.hostname))previewImage={url:image.href,contentUrl:url,verifiedAt:new Date(now).toISOString(),permission:'feed-thumbnail',attribution:source.name};}catch{}
   if(previewImage){const full=n.children.flatMap(c=>[c,...c.children]).find(c=>local(c)==='content'&&/^image\//.test(c.attrs.type||'')&&c.attrs.url);if(full)try{const u=new URL(full.attrs.url);if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&source.imageHosts?.includes(u.hostname))previewImage.previewUrl=u.href;}catch{}}
   const candidate:Candidate={id,sourceId,title,url,kind:sportsRss(sourceId)&&target.pathname.startsWith('/video/')?'video':sportsRss(sourceId)&&/prediction|projection|power rankings|opinion|analysis/i.test(title)?'analysis':category==='game-highlights'?'highlight':category==='recap'?'recap':'news',contentCategory:category,...(source.competition?{competition:source.competition}:{}),...(source.permission==='private-review'?{privateReview:true}:{}),conferenceIds:footballConferences(title,matched.teamIds),publishedAt,updatedAt,observedAt:new Date(now).toISOString(),...(source.feedPreview&&body?{summary:body}:sportsRss(sourceId)||source.metadataPrefix||sourceId==='kff-news'?{}:{summary:body}),...(previewImage?{image:previewImage}:{}),classification:{category:'routine',evidence:'Permitted college-football feed metadata; no breaking designation supplied.'},football:true,teamIds:matched.teamIds,national:matched.teamIds.length===0,credit,contentEvidence:{url,resourceId,resourceType:target.pathname.startsWith('/video/')?'video':'article',verifiedAt:new Date(now).toISOString()}};
   const item=normalizeNews(candidate,newsMatchTeams,[],now,false,true);return item?[{...item,matchEvidence:matched.matchEvidence}]:[];
