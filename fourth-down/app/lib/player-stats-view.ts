@@ -1,12 +1,13 @@
 import tennessee from '../data/tennessee-player-stats-2026.json' with {type:'json'};
+import {playerImageSources} from './player-images.ts';
 export type PlayerMetric = {label:string;value:number};
-export type StatsPlayer = {id:string;name:string;position?:string|null;jersey?:string|null;profileUrl?:string;portrait?:string;groups:Record<string,PlayerMetric[]|undefined>};
+export type StatsPlayer = {id:string;name:string;idProvider?:'cfbd';position?:string|null;jersey?:string|null;profileUrl?:string;espnId?:string;groups:Record<string,PlayerMetric[]|undefined>};
 export type PlayerStatEdition = {season:number;through?:string;capturedAt:string;source:string;players:StatsPlayer[]};
 
 export function normalizeCfbdLeaders(leaders:readonly {id:string;name:string;category:string;yards:number}[]):StatsPlayer[] {
  const players=new Map<string,StatsPlayer>();
  for(const row of leaders){
-  const player=players.get(row.id)??{id:row.id,name:row.name,groups:{}};
+  const player:StatsPlayer=players.get(row.id)??{id:row.id,name:row.name,idProvider:'cfbd',groups:{}};
   const group={passing:'Passing',rushing:'Rushing',receiving:'Receiving'}[row.category];
   if(!group||!Number.isFinite(row.yards)||player.name!==row.name)continue;
   player.groups[group]=[{label:group+' yards',value:row.yards}];
@@ -23,7 +24,7 @@ export function playerGroup(players:readonly StatsPlayer[],group:string) {
 }
 
 export function playerArtwork(player:StatsPlayer,logo?:string) {
- return [...new Set([player.portrait,logo].filter((url):url is string=>!!url))];
+ return playerImageSources(player.espnId,logo);
 }
 
 export function playerEdition(team:string,mirror?:{year:number;observedAt:number;value:{leaders:{id:string;name:string;category:string;yards:number}[]}}):PlayerStatEdition|null {

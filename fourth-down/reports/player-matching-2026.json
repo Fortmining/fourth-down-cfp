@@ -1,0 +1,976 @@
+{
+  "capturedAt": "2026-11-30T17:52:13.704Z",
+  "teams": 138,
+  "teamsWithStats": 138,
+  "players": 1108,
+  "matched": 1108,
+  "failures": [],
+  "byTeam": [
+    {
+      "team": "103",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "113",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "12",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "120",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "127",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "130",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "135",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "142",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "145",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "150",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "151",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "152",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "153",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "154",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "158",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "16",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "164",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "166",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "167",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "183",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "189",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "193",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "194",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "195",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "197",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2005",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2006",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "201",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "202",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2026",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "2032",
+      "year": 2026,
+      "players": 6,
+      "matched": 6,
+      "unmatched": []
+    },
+    {
+      "team": "204",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "2050",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2084",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "21",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "2116",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "2117",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "213",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "2132",
+      "year": 2026,
+      "players": 6,
+      "matched": 6,
+      "unmatched": []
+    },
+    {
+      "team": "218",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "2199",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "221",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "2226",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "2229",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2247",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "228",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2294",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "23",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2305",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2306",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2309",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "2335",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "2348",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "235",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "238",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "239",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "2390",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2393",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "24",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "242",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2426",
+      "year": 2026,
+      "players": 6,
+      "matched": 6,
+      "unmatched": []
+    },
+    {
+      "team": "2429",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "2433",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2439",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2440",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2449",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "245",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "2459",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "248",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "2483",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "249",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "25",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2509",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "251",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "252",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "2534",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "254",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "256",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "2567",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "2572",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "2579",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "258",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "259",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "26",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "2623",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "2628",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "2633",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2636",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2638",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "264",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "2641",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2649",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "265",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2653",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "2655",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2711",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "275",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "2751",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "276",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "277",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "278",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "290",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "295",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "30",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "309",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "324",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "326",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "328",
+      "year": 2026,
+      "players": 6,
+      "matched": 6,
+      "unmatched": []
+    },
+    {
+      "team": "333",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "338",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "344",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "349",
+      "year": 2026,
+      "players": 6,
+      "matched": 6,
+      "unmatched": []
+    },
+    {
+      "team": "356",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "36",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "38",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "41",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "48",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "5",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "52",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "55",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "57",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "58",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "59",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "6",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "61",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "62",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "66",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "68",
+      "year": 2026,
+      "players": 7,
+      "matched": 7,
+      "unmatched": []
+    },
+    {
+      "team": "77",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "8",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "84",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "87",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "9",
+      "year": 2026,
+      "players": 9,
+      "matched": 9,
+      "unmatched": []
+    },
+    {
+      "team": "96",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "97",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "98",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    },
+    {
+      "team": "99",
+      "year": 2026,
+      "players": 8,
+      "matched": 8,
+      "unmatched": []
+    }
+  ]
+}

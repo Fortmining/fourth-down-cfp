@@ -1,0 +1,63 @@
+{
+  "validatedAt": "2026-11-30T18:09:22.998Z",
+  "typecheck": "passed",
+  "lint": "passed",
+  "productionBuild": "passed",
+  "focusedTests": {
+    "passed": 27,
+    "failed": 0
+  },
+  "broaderSuite": {
+    "passed": 698,
+    "failed": 4,
+    "failuresReproducedOnUnchangedBase": "d1f6b7b",
+    "existingFailingFiles": [
+      "odds-retention.test.ts",
+      "pulse-reader.test.ts",
+      "resume-terminology.test.ts",
+      "sports-rss-activation.test.ts"
+    ]
+  },
+  "browserEmulation": [
+    {
+      "device": "iphone",
+      "authorizedSyntheticImage": true,
+      "statProfile": true,
+      "rosterProfile": true,
+      "gameProfile": true,
+      "photoToLogoToInitials": true,
+      "secondProgram": true,
+      "unapprovedHeadshotRequests": 0,
+      "overflow": false,
+      "axeViolations": 0,
+      "pageErrors": []
+    },
+    {
+      "device": "ipad",
+      "authorizedSyntheticImage": true,
+      "statProfile": true,
+      "rosterProfile": true,
+      "gameProfile": true,
+      "photoToLogoToInitials": true,
+      "secondProgram": true,
+      "unapprovedHeadshotRequests": 0,
+      "overflow": false,
+      "axeViolations": 0,
+      "pageErrors": []
+    },
+    {
+      "device": "desktop",
+      "authorizedSyntheticImage": true,
+      "statProfile": true,
+      "rosterProfile": true,
+      "gameProfile": true,
+      "photoToLogoToInitials": true,
+      "secondProgram": true,
+      "unapprovedHeadshotRequests": 0,
+      "overflow": false,
+      "axeViolations": 0,
+      "pageErrors": []
+    }
+  ],
+  "productionPermissions": 0
+}

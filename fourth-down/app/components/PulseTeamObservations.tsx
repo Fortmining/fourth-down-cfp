@@ -1,6 +1,10 @@
 'use client';
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
+import PlayerArtwork from './PlayerArtwork';
+import PlayerRosterPanel from './PlayerRosterPanel';
+import usePlayerRoster from './usePlayerRoster';
+import {identifyStatsPlayers} from '../lib/player-identities';
 import PlayerStatsPanel from './PlayerStatsPanel';
 import {playerEdition,playerGroup} from '../lib/player-stats-view';
 import type {NewsAudience} from '../lib/news-pulse';
@@ -30,7 +34,8 @@ export default function PulseTeamObservations({desk,team,setTeam,audience,hideTe
  const selected=team||audience.favorites[0]?.id||followed?.id||'';
  const [opponent,setOpponent]=useState('');
  const primary=useTeamObservation(selected);
- const stats=playerEdition(selected,primary?.data?.playerStats);
+ const roster=usePlayerRoster(desk==='team'?selected:'');
+ const stats=identifyStatsPlayers(playerEdition(selected,primary?.data?.playerStats),roster);
  const comparison=useTeamObservation(desk==='team'&&opponent!==selected?opponent:'');
  const data=primary?.data;
  const recruiting=desk==='signing'||desk==='recruiting';
@@ -64,7 +69,7 @@ export default function PulseTeamObservations({desk,team,setTeam,audience,hideTe
   {desk==='team'&&selected&&primary&&!data?.playerStats&&<p>Season yardage leaders are currently unavailable. Roster and team statistics remain available where shown.</p>}
   {desk==='team'&&stats&&<details><summary>Season yardage leaders</summary>
     <ul>{['Passing','Rushing','Receiving'].flatMap(group=>playerGroup(stats.players,group).slice(0,3).map(({player,metrics})=>
-      <li key={group+':'+player.id}>{player.name} · {metrics[0].value.toLocaleString()} {metrics[0].label.toLowerCase()}</li>))}</ul>
+      <li key={group+':'+player.id}><PlayerArtwork player={player} logo={selected?`https://a.espncdn.com/i/teamlogos/ncaa/500/${selected}.png`:undefined}/>{player.name} · {metrics[0].value.toLocaleString()} {metrics[0].label.toLowerCase()}</li>))}</ul>
     <small>{stats.season} · <a href={stats.source}>Statistics source</a> · {stats.through??'Game cutoff unavailable'}</small></details>}
  </section>;
 }
@@ -103,7 +108,8 @@ function StatLine({team,data}:{team:string;data?:Data|null}){
 
 export function TeamPlayerLeaders({team,logo}:{team:string;logo?:string}){
  const packet=useTeamObservation(team);
- const edition=playerEdition(team,packet?.data?.playerStats);
- return <PlayerStatsPanel key={team} edition={edition} logo={logo} loading={!packet}
-  stale={edition?.through?false:packet?.stale} refreshAt={edition?.through?undefined:packet?.refreshAt}/>;
+ const roster=usePlayerRoster(team);
+ const edition=identifyStatsPlayers(playerEdition(team,packet?.data?.playerStats),roster);
+ return <><PlayerStatsPanel key={team} edition={edition} logo={logo} loading={!packet}
+  stale={edition?.through?false:packet?.stale} refreshAt={edition?.through?undefined:packet?.refreshAt}/><PlayerRosterPanel key={team+':roster'} roster={roster} logo={logo}/></>;
 }

@@ -1,0 +1,705 @@
+{
+  "capturedAt": "2026-11-30T17:49:50.126Z",
+  "season": 2026,
+  "teams": 138,
+  "rosterEntries": 15824,
+  "uniqueAthletes": 15824,
+  "statuses": {
+    "available": 15322,
+    "missing": 502
+  },
+  "tennesseeMatched": 65,
+  "authorized": 0,
+  "byTeam": {
+    "2": {
+      "name": "Auburn Tigers",
+      "players": 113,
+      "available": 112
+    },
+    "5": {
+      "name": "UAB Blazers",
+      "players": 106,
+      "available": 104
+    },
+    "6": {
+      "name": "South Alabama Jaguars",
+      "players": 118,
+      "available": 114
+    },
+    "8": {
+      "name": "Arkansas Razorbacks",
+      "players": 122,
+      "available": 121
+    },
+    "9": {
+      "name": "Arizona State Sun Devils",
+      "players": 107,
+      "available": 104
+    },
+    "12": {
+      "name": "Arizona Wildcats",
+      "players": 109,
+      "available": 107
+    },
+    "16": {
+      "name": "Sacramento State Hornets",
+      "players": 116,
+      "available": 108
+    },
+    "21": {
+      "name": "San Diego State Aztecs",
+      "players": 110,
+      "available": 110
+    },
+    "23": {
+      "name": "San José State Spartans",
+      "players": 102,
+      "available": 101
+    },
+    "24": {
+      "name": "Stanford Cardinal",
+      "players": 113,
+      "available": 107
+    },
+    "25": {
+      "name": "California Golden Bears",
+      "players": 112,
+      "available": 110
+    },
+    "26": {
+      "name": "UCLA Bruins",
+      "players": 120,
+      "available": 120
+    },
+    "30": {
+      "name": "USC Trojans",
+      "players": 128,
+      "available": 121
+    },
+    "36": {
+      "name": "Colorado State Rams",
+      "players": 114,
+      "available": 110
+    },
+    "38": {
+      "name": "Colorado Buffaloes",
+      "players": 106,
+      "available": 95
+    },
+    "41": {
+      "name": "UConn Huskies",
+      "players": 116,
+      "available": 114
+    },
+    "48": {
+      "name": "Delaware Blue Hens",
+      "players": 106,
+      "available": 103
+    },
+    "52": {
+      "name": "Florida State Seminoles",
+      "players": 108,
+      "available": 108
+    },
+    "55": {
+      "name": "Jacksonville State Gamecocks",
+      "players": 131,
+      "available": 129
+    },
+    "57": {
+      "name": "Florida Gators",
+      "players": 117,
+      "available": 114
+    },
+    "58": {
+      "name": "South Florida Bulls",
+      "players": 112,
+      "available": 110
+    },
+    "59": {
+      "name": "Georgia Tech Yellow Jackets",
+      "players": 108,
+      "available": 108
+    },
+    "61": {
+      "name": "Georgia Bulldogs",
+      "players": 128,
+      "available": 128
+    },
+    "62": {
+      "name": "Hawai'i Rainbow Warriors",
+      "players": 111,
+      "available": 95
+    },
+    "66": {
+      "name": "Iowa State Cyclones",
+      "players": 126,
+      "available": 126
+    },
+    "68": {
+      "name": "Boise State Broncos",
+      "players": 114,
+      "available": 113
+    },
+    "77": {
+      "name": "Northwestern Wildcats",
+      "players": 124,
+      "available": 124
+    },
+    "84": {
+      "name": "Indiana Hoosiers",
+      "players": 106,
+      "available": 105
+    },
+    "87": {
+      "name": "Notre Dame Fighting Irish",
+      "players": 112,
+      "available": 111
+    },
+    "96": {
+      "name": "Kentucky Wildcats",
+      "players": 111,
+      "available": 107
+    },
+    "97": {
+      "name": "Louisville Cardinals",
+      "players": 108,
+      "available": 104
+    },
+    "98": {
+      "name": "Western Kentucky Hilltoppers",
+      "players": 110,
+      "available": 108
+    },
+    "99": {
+      "name": "LSU Tigers",
+      "players": 113,
+      "available": 113
+    },
+    "103": {
+      "name": "Boston College Eagles",
+      "players": 123,
+      "available": 122
+    },
+    "113": {
+      "name": "Massachusetts Minutemen",
+      "players": 102,
+      "available": 101
+    },
+    "120": {
+      "name": "Maryland Terrapins",
+      "players": 110,
+      "available": 107
+    },
+    "127": {
+      "name": "Michigan State Spartans",
+      "players": 110,
+      "available": 109
+    },
+    "130": {
+      "name": "Michigan Wolverines",
+      "players": 119,
+      "available": 118
+    },
+    "135": {
+      "name": "Minnesota Golden Gophers",
+      "players": 113,
+      "available": 112
+    },
+    "142": {
+      "name": "Missouri Tigers",
+      "players": 113,
+      "available": 110
+    },
+    "145": {
+      "name": "Ole Miss Rebels",
+      "players": 121,
+      "available": 121
+    },
+    "150": {
+      "name": "Duke Blue Devils",
+      "players": 102,
+      "available": 98
+    },
+    "151": {
+      "name": "East Carolina Pirates",
+      "players": 121,
+      "available": 112
+    },
+    "152": {
+      "name": "NC State Wolfpack",
+      "players": 128,
+      "available": 125
+    },
+    "153": {
+      "name": "North Carolina Tar Heels",
+      "players": 111,
+      "available": 111
+    },
+    "154": {
+      "name": "Wake Forest Demon Deacons",
+      "players": 118,
+      "available": 116
+    },
+    "158": {
+      "name": "Nebraska Cornhuskers",
+      "players": 115,
+      "available": 114
+    },
+    "164": {
+      "name": "Rutgers Scarlet Knights",
+      "players": 134,
+      "available": 134
+    },
+    "166": {
+      "name": "New Mexico State Aggies",
+      "players": 105,
+      "available": 99
+    },
+    "167": {
+      "name": "New Mexico Lobos",
+      "players": 115,
+      "available": 112
+    },
+    "183": {
+      "name": "Syracuse Orange",
+      "players": 113,
+      "available": 95
+    },
+    "189": {
+      "name": "Bowling Green Falcons",
+      "players": 106,
+      "available": 105
+    },
+    "193": {
+      "name": "Miami (OH) RedHawks",
+      "players": 121,
+      "available": 67
+    },
+    "194": {
+      "name": "Ohio State Buckeyes",
+      "players": 119,
+      "available": 119
+    },
+    "195": {
+      "name": "Ohio Bobcats",
+      "players": 106,
+      "available": 105
+    },
+    "197": {
+      "name": "Oklahoma State Cowboys",
+      "players": 116,
+      "available": 111
+    },
+    "201": {
+      "name": "Oklahoma Sooners",
+      "players": 114,
+      "available": 114
+    },
+    "202": {
+      "name": "Tulsa Golden Hurricane",
+      "players": 112,
+      "available": 112
+    },
+    "204": {
+      "name": "Oregon State Beavers",
+      "players": 108,
+      "available": 107
+    },
+    "213": {
+      "name": "Penn State Nittany Lions",
+      "players": 112,
+      "available": 112
+    },
+    "218": {
+      "name": "Temple Owls",
+      "players": 119,
+      "available": 119
+    },
+    "221": {
+      "name": "Pittsburgh Panthers",
+      "players": 113,
+      "available": 112
+    },
+    "228": {
+      "name": "Clemson Tigers",
+      "players": 121,
+      "available": 121
+    },
+    "235": {
+      "name": "Memphis Tigers",
+      "players": 108,
+      "available": 102
+    },
+    "238": {
+      "name": "Vanderbilt Commodores",
+      "players": 117,
+      "available": 115
+    },
+    "239": {
+      "name": "Baylor Bears",
+      "players": 112,
+      "available": 110
+    },
+    "242": {
+      "name": "Rice Owls",
+      "players": 102,
+      "available": 100
+    },
+    "245": {
+      "name": "Texas A&M Aggies",
+      "players": 125,
+      "available": 121
+    },
+    "248": {
+      "name": "Houston Cougars",
+      "players": 115,
+      "available": 114
+    },
+    "249": {
+      "name": "North Texas Mean Green",
+      "players": 105,
+      "available": 102
+    },
+    "251": {
+      "name": "Texas Longhorns",
+      "players": 111,
+      "available": 110
+    },
+    "252": {
+      "name": "BYU Cougars",
+      "players": 119,
+      "available": 118
+    },
+    "254": {
+      "name": "Utah Utes",
+      "players": 112,
+      "available": 109
+    },
+    "256": {
+      "name": "James Madison Dukes",
+      "players": 109,
+      "available": 107
+    },
+    "258": {
+      "name": "Virginia Cavaliers",
+      "players": 122,
+      "available": 118
+    },
+    "259": {
+      "name": "Virginia Tech Hokies",
+      "players": 120,
+      "available": 105
+    },
+    "264": {
+      "name": "Washington Huskies",
+      "players": 104,
+      "available": 100
+    },
+    "265": {
+      "name": "Washington State Cougars",
+      "players": 105,
+      "available": 81
+    },
+    "275": {
+      "name": "Wisconsin Badgers",
+      "players": 113,
+      "available": 110
+    },
+    "276": {
+      "name": "Marshall Thundering Herd",
+      "players": 106,
+      "available": 103
+    },
+    "277": {
+      "name": "West Virginia Mountaineers",
+      "players": 124,
+      "available": 120
+    },
+    "278": {
+      "name": "Fresno State Bulldogs",
+      "players": 118,
+      "available": 115
+    },
+    "290": {
+      "name": "Georgia Southern Eagles",
+      "players": 122,
+      "available": 119
+    },
+    "295": {
+      "name": "Old Dominion Monarchs",
+      "players": 110,
+      "available": 101
+    },
+    "309": {
+      "name": "Louisiana Ragin' Cajuns",
+      "players": 106,
+      "available": 105
+    },
+    "324": {
+      "name": "Coastal Carolina Chanticleers",
+      "players": 104,
+      "available": 98
+    },
+    "326": {
+      "name": "Texas State Bobcats",
+      "players": 109,
+      "available": 107
+    },
+    "328": {
+      "name": "Utah State Aggies",
+      "players": 147,
+      "available": 145
+    },
+    "333": {
+      "name": "Alabama Crimson Tide",
+      "players": 127,
+      "available": 118
+    },
+    "338": {
+      "name": "Kennesaw State Owls",
+      "players": 110,
+      "available": 93
+    },
+    "344": {
+      "name": "Mississippi State Bulldogs",
+      "players": 116,
+      "available": 112
+    },
+    "349": {
+      "name": "Army Black Knights",
+      "players": 190,
+      "available": 189
+    },
+    "356": {
+      "name": "Illinois Fighting Illini",
+      "players": 117,
+      "available": 116
+    },
+    "2005": {
+      "name": "Air Force Falcons",
+      "players": 131,
+      "available": 115
+    },
+    "2006": {
+      "name": "Akron Zips",
+      "players": 105,
+      "available": 102
+    },
+    "2026": {
+      "name": "App State Mountaineers",
+      "players": 111,
+      "available": 103
+    },
+    "2032": {
+      "name": "Arkansas State Red Wolves",
+      "players": 114,
+      "available": 113
+    },
+    "2050": {
+      "name": "Ball State Cardinals",
+      "players": 115,
+      "available": 114
+    },
+    "2084": {
+      "name": "Buffalo Bulls",
+      "players": 118,
+      "available": 118
+    },
+    "2116": {
+      "name": "UCF Knights",
+      "players": 109,
+      "available": 107
+    },
+    "2117": {
+      "name": "Central Michigan Chippewas",
+      "players": 110,
+      "available": 106
+    },
+    "2132": {
+      "name": "Cincinnati Bearcats",
+      "players": 112,
+      "available": 110
+    },
+    "2199": {
+      "name": "Eastern Michigan Eagles",
+      "players": 113,
+      "available": 109
+    },
+    "2226": {
+      "name": "Florida Atlantic Owls",
+      "players": 114,
+      "available": 111
+    },
+    "2229": {
+      "name": "Florida International Panthers",
+      "players": 106,
+      "available": 103
+    },
+    "2247": {
+      "name": "Georgia State Panthers",
+      "players": 116,
+      "available": 108
+    },
+    "2294": {
+      "name": "Iowa Hawkeyes",
+      "players": 111,
+      "available": 82
+    },
+    "2305": {
+      "name": "Kansas Jayhawks",
+      "players": 116,
+      "available": 115
+    },
+    "2306": {
+      "name": "Kansas State Wildcats",
+      "players": 112,
+      "available": 111
+    },
+    "2309": {
+      "name": "Kent State Golden Flashes",
+      "players": 111,
+      "available": 110
+    },
+    "2335": {
+      "name": "Liberty Flames",
+      "players": 107,
+      "available": 91
+    },
+    "2348": {
+      "name": "Louisiana Tech Bulldogs",
+      "players": 110,
+      "available": 110
+    },
+    "2390": {
+      "name": "Miami Hurricanes",
+      "players": 120,
+      "available": 114
+    },
+    "2393": {
+      "name": "Middle Tennessee Blue Raiders",
+      "players": 111,
+      "available": 109
+    },
+    "2426": {
+      "name": "Navy Midshipmen",
+      "players": 194,
+      "available": 191
+    },
+    "2429": {
+      "name": "Charlotte 49ers",
+      "players": 112,
+      "available": 111
+    },
+    "2433": {
+      "name": "UL Monroe Warhawks",
+      "players": 106,
+      "available": 105
+    },
+    "2439": {
+      "name": "UNLV Rebels",
+      "players": 109,
+      "available": 107
+    },
+    "2440": {
+      "name": "Nevada Wolf Pack",
+      "players": 102,
+      "available": 101
+    },
+    "2449": {
+      "name": "North Dakota State Bison",
+      "players": 129,
+      "available": 128
+    },
+    "2459": {
+      "name": "Northern Illinois Huskies",
+      "players": 112,
+      "available": 111
+    },
+    "2483": {
+      "name": "Oregon Ducks",
+      "players": 113,
+      "available": 112
+    },
+    "2509": {
+      "name": "Purdue Boilermakers",
+      "players": 118,
+      "available": 117
+    },
+    "2534": {
+      "name": "Sam Houston Bearkats",
+      "players": 107,
+      "available": 104
+    },
+    "2567": {
+      "name": "SMU Mustangs",
+      "players": 107,
+      "available": 106
+    },
+    "2572": {
+      "name": "Southern Miss Golden Eagles",
+      "players": 112,
+      "available": 108
+    },
+    "2579": {
+      "name": "South Carolina Gamecocks",
+      "players": 112,
+      "available": 112
+    },
+    "2623": {
+      "name": "Missouri State Bears",
+      "players": 103,
+      "available": 103
+    },
+    "2628": {
+      "name": "TCU Horned Frogs",
+      "players": 114,
+      "available": 114
+    },
+    "2633": {
+      "name": "Tennessee Volunteers",
+      "players": 112,
+      "available": 111
+    },
+    "2636": {
+      "name": "UTSA Roadrunners",
+      "players": 117,
+      "available": 117
+    },
+    "2638": {
+      "name": "UTEP Miners",
+      "players": 110,
+      "available": 110
+    },
+    "2641": {
+      "name": "Texas Tech Red Raiders",
+      "players": 110,
+      "available": 110
+    },
+    "2649": {
+      "name": "Toledo Rockets",
+      "players": 112,
+      "available": 104
+    },
+    "2653": {
+      "name": "Troy Trojans",
+      "players": 104,
+      "available": 102
+    },
+    "2655": {
+      "name": "Tulane Green Wave",
+      "players": 119,
+      "available": 117
+    },
+    "2711": {
+      "name": "Western Michigan Broncos",
+      "players": 103,
+      "available": 102
+    },
+    "2751": {
+      "name": "Wyoming Cowboys",
+      "players": 113,
+      "available": 111
+    }
+  }
+}

@@ -619,3 +619,5 @@ to {
 .gcRefreshStatus{margin:0;padding:7px 15px;background:#102034;color:#d7e5f5;font-size:11px}.gcReplayNotice{padding:10px 16px;background:#fff0bf;color:#16283f;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px}.gcReplayNotice button{background:#14243b;color:white;padding:8px;border:1px solid #e8b424;border-radius:5px}
 
 .gcGoalpostsLayer{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1}
+
+.gcPlayerLink { display: inline-flex; align-items: center; gap: .5rem; text-align: left; }
