@@ -15,9 +15,10 @@ export async function POST(request:Request) {
   if(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))return json({error:'Invalid receipt'},400);
   const deviceEvidence={workerBuild:typeof workerBuild==='string'&&/^[a-z0-9-]{1,48}$/.test(workerBuild)?workerBuild:null,deviceAlias:id.slice(0,12),workerVersion:typeof workerVersion==='string'&&/^\d+\.\d+\.\d+$/.test(workerVersion)?workerVersion:null,platform:['ios','macos','other','unknown'].includes(platform)?platform:null,openClients:Number.isInteger(openClients)&&openClients>=0&&openClients<=1000?openClients:null};
   const workerScope=sanitizeWorkerScope(scope);
-  await appendDeliveryAudit(id,{kind:outcome==='displayed'?'browser-displayed':outcome==='received'?'worker-received':outcome==='storage-failed'||outcome==='display-failed'?'worker-failed':'worker-suppressed',outcome,eventId:kind==='event'?eventId:null,test:kind!=='event',receivedAt:Number.isFinite(receivedAt)&&receivedAt>0?receivedAt:null,scope:workerScope,...deviceEvidence});
+  await appendDeliveryAudit(id,{kind:outcome==='displayed'?'browser-displayed':outcome==='received'?'worker-received':outcome==='storage-failed'||outcome==='display-failed'?'worker-failed':'worker-suppressed',outcome,eventId:kind==='event'||kind==='pulse-test'?eventId:null,test:kind!=='event',receivedAt:Number.isFinite(receivedAt)&&receivedAt>0?receivedAt:null,scope:workerScope,...deviceEvidence});
   if(outcome!=='displayed')return json({ok:true,outcome});
   if(kind==='event'&&typeof eventId==='string')for(const type of types)if(isPulseNewsType(type)||['pulseUpset','pulseFinal','pulseClose','pulseInteresting','playoffShakeup','bubbleMovement','halftime','close','upsetWatch','confirmedUpset','scoring','kickoff','final','upset','development','ap','coaches','cfp'].includes(type))await redis('HSET','fd:v05:verified-types',type,JSON.stringify({eventId,at:new Date().toISOString(),...deviceEvidence}));
+  if(kind==='pulse-test')await redis('SET',`fd:pulse-news:v1:test-display:${id}`,JSON.stringify({eventId,at:new Date().toISOString(),...deviceEvidence}),'EX',30*86400);
   if(kind==='background')await redis('SET','fd:v05:last-background-delivery',String(Date.now()),'EX',60*60*24*30);
   await redis('SET',`fd:v05:delivery:${id}`,String(Date.now()),'EX',60*60*24*30);
   await redis('SET','fd:v05:last-verified-delivery',String(Date.now()),'EX',60*60*24*30);

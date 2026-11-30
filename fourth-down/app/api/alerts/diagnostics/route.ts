@@ -54,6 +54,9 @@ export async function POST(request:Request){
    pendingSettings:d.pendingSettings===true,followingPending:d.followingPending===true,standalone:d.standalone===true,workerPresent:d.workerPresent===true,
    permission:['granted','denied','default','unsupported'].includes(d.permission)?d.permission:null,platform:['ios','macos','other'].includes(d.platform)?d.platform:null};
   await redis('SET',`fd:v06:device-report:${d.id}`,JSON.stringify(report),'EX',60*60*24*30);
-  return json({ok:true,deviceAlias:d.id.slice(0,12),workerFollowCount:workerFollowing?.items.length||0});
+  const [rawAudit,rawCheck]=await Promise.all([redis('LRANGE',`fd:v06:audit:${d.id}`,0,199),redis('GET','fd:v05:last-check')]);
+  const pulseDelivery=(rawAudit||[]).map((raw:string)=>JSON.parse(raw)).filter((entry:{eventId?:string})=>entry.eventId?.startsWith('pulse-news:')||entry.eventId?.startsWith('pulse-test:')).slice(0,8).map((entry:Record<string,unknown>)=>Object.fromEntries(['kind','eventId','at','outcome','status','stage','workerBuild','platform'].filter(key=>entry[key]!==undefined).map(key=>[key,entry[key]])));
+  const check=rawCheck?JSON.parse(rawCheck):null;
+  return json({ok:true,deviceAlias:d.id.slice(0,12),workerFollowCount:workerFollowing?.items.length||0,pulseDelivery,pulseCheck:check?{at:check.at,summary:check.pulseNews??null}:null});
  }catch{return json({error:'Could not save device report'},503);}
 }

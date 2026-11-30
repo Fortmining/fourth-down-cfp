@@ -117,6 +117,15 @@ test('desktop notification click reuses and focuses a same-origin tab; invalid s
 test('new eligible temporary-follow event displays; diagnostics distinguish a missing, muted, late or expired worker follow without replay',async()=>{
  const now=Date.now(),event={id:'game:900000001:halftime',title:'Simulated new halftime',body:'Offline test only',url:'/game/900000001',teamIds:['61','57'],types:['halftime'],observedAt:now,eligibilityAt:now,expiresAt:now+300000,receipt:'f'.repeat(64)};
  const p=defaultAlertPreferences();p.following={enabled:true,items:[{kind:'game',id:'900000001',gameId:'900000001',duration:'game',createdAt:now-1000,expiresAt:now+86400000,alerts:{halftime:true}}]};
- const w=worker();await w.prefs(p);await w.push(event);assert.equal(w.shown.length,1);const scope=w.receipts[0].body.scope;assert.equal(scope.followingMatch,true);assert.equal(scope.followingCategoryEnabled,true);assert.equal(scope.followingCreatedBeforeEvent,true);assert.equal(scope.followingUnexpired,true);assert.equal(scope.favoriteMatch,false);assert.equal(w.receipts[0].body.workerBuild,'game-push-diag-20261031');
+ const w=worker();await w.prefs(p);await w.push(event);assert.equal(w.shown.length,1);const scope=w.receipts[0].body.scope;assert.equal(scope.followingMatch,true);assert.equal(scope.followingCategoryEnabled,true);assert.equal(scope.followingCreatedBeforeEvent,true);assert.equal(scope.followingUnexpired,true);assert.equal(scope.favoriteMatch,false);assert.equal(w.receipts[0].body.workerBuild,'pulse-delivery-20261130');
  for(const state of ['missing','muted','late','expired']){const prefs=structuredClone(p),other=worker();if(state==='missing')prefs.following.items=[];if(state==='muted')prefs.following.items[0].alerts.halftime=false;if(state==='late')prefs.following.items[0].createdAt=now+1000;if(state==='expired')prefs.following.items[0].expiresAt=now-1;await other.prefs(prefs);await other.push(event);assert.equal(other.shown.length,0);const report=other.reports.at(-1).body;assert.equal(report.outcome,'not-selected');assert.equal(report.scope[state==='missing'?'followingMatch':state==='muted'?'followingCategoryEnabled':state==='late'?'followingCreatedBeforeEvent':'followingUnexpired'],false);assert.ok(!JSON.stringify(report.scope).includes('900000001'));}
+});
+
+
+test('Pulse delivery probe does not bypass saved injury category or favorite matching',async()=>{
+ const p=defaultAlertPreferences();p.favorites=[{id:'2633',name:'Tennessee'}];const w=worker();await w.prefs(p);
+ const event={id:'pulse-test:one',types:['newsAvailability'],teamIds:['2633'],title:'Pulse · Injury alert delivery test',body:'This is a test, not an injury report.',url:'/settings#alerts',observedAt:Date.now(),expiresAt:Date.now()+300000,deliveryTest:true};
+ await w.push(event);assert.equal(w.shown.length,1);
+ p.pulseNews.playerAvailability=false;await w.prefs(p);await w.push({...event,id:'pulse-test:two'});assert.equal(w.shown.length,1);
+ p.pulseNews.playerAvailability=true;p.favorites=[{id:'333',name:'Alabama'}];await w.prefs(p);await w.push({...event,id:'pulse-test:three'});assert.equal(w.shown.length,1);
 });
