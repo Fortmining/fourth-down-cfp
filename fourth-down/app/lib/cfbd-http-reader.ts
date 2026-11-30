@@ -68,7 +68,7 @@ export function createTeamReader({request=fetch,now=Date.now,config=readerConfig
         return {view:entry.view,stale:false,lastSuccessfulRefresh:new Date(entry.checked).toISOString()};
       }catch{
         if(previous&&credentials===identity){previous.retry=now()+60_000;
-          return {view:now()-previous.checked<=STALE?previous.view:null,stale:true};}
+          return {view:now()-previous.checked<=STALE?previous.view:null,stale:true,lastSuccessfulRefresh:new Date(previous.checked).toISOString()};}
         return {view:null,stale:false};
       }finally{clearTimeout(timeout);}
     })();
