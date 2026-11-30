@@ -38,5 +38,5 @@ export async function GET(_request:Request, {params}:{params:Promise<{team:strin
   if(!isPulseTeam(team))return Response.json({available:false},{status:404});
   const result=process.env.PULSE_CFBD_READ==='cloudflare-v1'?await readHttpTeam(team):null;
   const view=result?result.view:await cached(team);
-  return Response.json({available:!!view,view,stale:result?.stale??false},{headers:{'Cache-Control':result?.stale?'no-store':view?'public, max-age=300':'no-store'}});
+  return Response.json({available:!!view,view,stale:result?.stale??false,lastSuccessfulRefresh:result?.lastSuccessfulRefresh??null},{headers:{'Cache-Control':result?.stale?'no-store':view?'public, max-age=300':'no-store'}});
 }

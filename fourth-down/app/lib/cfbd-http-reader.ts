@@ -7,7 +7,7 @@ const FRESH=6*60*60*1000;
 const STALE=24*60*60*1000;
 type View=NonNullable<ReturnType<typeof decodeTeamView>>;
 type Entry={view:View;etag?:string;checked:number;retry:number};
-export type ReaderResult={view:View|null;stale:boolean};
+export type ReaderResult={view:View|null;stale:boolean;lastSuccessfulRefresh?:string};
 type Config={enabled:boolean;clientId:string;clientSecret:string;bearer:string};
 export function readerConfig(env:NodeJS.ProcessEnv=process.env):Config {
   return {enabled:env.PULSE_CFBD_READ==='cloudflare-v1',
@@ -31,8 +31,8 @@ export function createTeamReader({request=fetch,now=Date.now,config=readerConfig
     if(!cfg.enabled||![cfg.clientId,cfg.clientSecret,cfg.bearer].every(v=>v.length>0&&v.length<=1024&&/^[\x21-\x7e]+$/.test(v)))
       return {view:null,stale:false};
     const previous=entries.get(team),time=now();
-    if(previous&&time-previous.checked<FRESH)return {view:previous.view,stale:false};
-    if(previous&&time<previous.retry)return {view:time-previous.checked<=STALE?previous.view:null,stale:true};
+    if(previous&&time-previous.checked<FRESH)return {view:previous.view,stale:false,lastSuccessfulRefresh:new Date(previous.checked).toISOString()};
+    if(previous&&time<previous.retry)return {view:time-previous.checked<=STALE?previous.view:null,stale:true,lastSuccessfulRefresh:new Date(previous.checked).toISOString()};
     const pending=inflight.get(team);if(pending)return pending;
     const job=(async():Promise<ReaderResult>=>{
       const controller=new AbortController();
@@ -65,7 +65,7 @@ export function createTeamReader({request=fetch,now=Date.now,config=readerConfig
           entry={view,checked:now(),retry:0,etag:tag&&/^(?:W\/)?"[\x21\x23-\x7e]{1,128}"$/.test(tag)?tag:undefined};
         }
         if(credentials===identity)entries.set(team,entry);
-        return {view:entry.view,stale:false};
+        return {view:entry.view,stale:false,lastSuccessfulRefresh:new Date(entry.checked).toISOString()};
       }catch{
         if(previous&&credentials===identity){previous.retry=now()+60_000;
           return {view:now()-previous.checked<=STALE?previous.view:null,stale:true};}

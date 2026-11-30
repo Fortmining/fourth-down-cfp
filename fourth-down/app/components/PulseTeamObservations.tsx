@@ -1,7 +1,8 @@
 'use client';
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
-import AccessibleDialog from './AccessibleDialog';
+import PlayerStatsPanel from './PlayerStatsPanel';
+import {playerEdition,playerGroup} from '../lib/player-stats-view';
 import type {NewsAudience} from '../lib/news-pulse';
 import {pulseTeams} from '../lib/pulse-teams';
 
@@ -29,6 +30,7 @@ export default function PulseTeamObservations({desk,team,setTeam,audience,hideTe
  const selected=team||audience.favorites[0]?.id||followed?.id||'';
  const [opponent,setOpponent]=useState('');
  const primary=useTeamObservation(selected);
+ const stats=playerEdition(selected,primary?.data?.playerStats);
  const comparison=useTeamObservation(desk==='team'&&opponent!==selected?opponent:'');
  const data=primary?.data;
  const recruiting=desk==='signing'||desk==='recruiting';
@@ -60,20 +62,21 @@ export default function PulseTeamObservations({desk,team,setTeam,audience,hideTe
       {opponent&&opponent!==selected&&<StatLine team={opponent} data={comparison?.data}/>}
     </div>}
   {desk==='team'&&selected&&primary&&!data?.playerStats&&<p>Season yardage leaders are currently unavailable. Roster and team statistics remain available where shown.</p>}
-  {desk==='team'&&data?.playerStats&&<details><summary>Season yardage leaders</summary>
-    <ul>{data.playerStats.value.leaders.map(p=><li key={p.category+':'+p.id}>{p.name} · {p.yards.toLocaleString()} {p.category} yards</li>)}</ul>
-    <Credit row={data.playerStats}/></details>}
+  {desk==='team'&&stats&&<details><summary>Season yardage leaders</summary>
+    <ul>{['Passing','Rushing','Receiving'].flatMap(group=>playerGroup(stats.players,group).slice(0,3).map(({player,metrics})=>
+      <li key={group+':'+player.id}>{player.name} · {metrics[0].value.toLocaleString()} {metrics[0].label.toLowerCase()}</li>))}</ul>
+    <small>{stats.season} · <a href={stats.source}>Statistics source</a> · {stats.through??'Game cutoff unavailable'}</small></details>}
  </section>;
 }
 
 export function useTeamObservation(id:string){
- const [packet,setPacket]=useState<{id:string;data:Data|null;stale?:boolean}|null>(null);
+ const [packet,setPacket]=useState<{id:string;data:Data|null;stale?:boolean;refreshAt?:string}|null>(null);
  useEffect(()=>{
    if(!id)return;
    const controller=new AbortController();
    fetch('/api/news-pulse/intelligence/'+encodeURIComponent(id),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])})
     .then(async response=>{if(!response.ok)throw Error();return response.json();})
-    .then(result=>{if(!controller.signal.aborted)setPacket({id,data:result?.view?.datasets||null,stale:result?.stale===true});})
+    .then(result=>{if(!controller.signal.aborted)setPacket({id,data:result?.view?.datasets||null,stale:result?.stale===true,refreshAt:result?.lastSuccessfulRefresh});})
     .catch(()=>{if(!controller.signal.aborted)setPacket({id,data:null});});
    return ()=>controller.abort();
  },[id]);
@@ -98,9 +101,9 @@ function StatLine({team,data}:{team:string;data?:Data|null}){
  </div>;
 }
 
-export function TeamPlayerLeaders({team}:{team:string}){
- const packet=useTeamObservation(team),edition=packet?.data?.playerStats;
- const [selected,setSelected]=useState<string|null>(null);
- const leaders=edition?.value.leaders||[],player=leaders.find(p=>p.id===selected);
- return <section className="homeSection playerLeaders" id="players" aria-labelledby="player-leaders-title"><div className="sectionHeading"><div><p className="eyebrow">THE PLAYMAKERS</p><h2 id="player-leaders-title">Season yardage leaders</h2></div><Link href={'/recruiting?team='+team}>Recruiting ↗</Link></div>{packet?.stale&&<p role="status">Last verified records. Check the season and observation date.</p>}<div className="leaderGrid">{leaders.map(p=><button className="leaderCard" key={p.id+':'+p.category} onClick={()=>setSelected(p.id)}><span className="playerAvatar" aria-hidden="true">{p.name.split(' ').slice(0,2).map(n=>n[0]).join('')}</span><span><small>{edition?.year} · {p.category}</small><b>{p.name}</b></span><strong>{p.yards.toLocaleString()}<small>yards ↗</small></strong></button>)}</div>{edition?<Credit row={edition}/>:<p className="fanEmpty" role="status">{!packet?'Loading sourced season leaders…':'Season player statistics are unavailable for this program. Team statistics and schedules remain below.'}</p>}{player&&edition&&<AccessibleDialog id="player-profile" className="playerProfile" label={player.name+' player statistics'} onClose={()=>setSelected(null)}><button className="profileClose" onClick={()=>setSelected(null)} aria-label="Close player profile">×</button><span className="playerAvatar profileAvatar" aria-hidden="true">{player.name.split(' ').slice(0,2).map(n=>n[0]).join('')}</span><p className="eyebrow">{edition.year} · {pulseTeams.find(t=>t.id===team)?.name}</p><h2>{player.name}</h2><div className="profileMetrics">{leaders.filter(p=>p.id===selected).map(p=><article key={p.category}><small>{p.category} yards</small><strong>{p.yards.toLocaleString()}</strong></article>)}</div><Credit row={edition}/><p className="snapshotLabel">Season totals from the supplied dataset. Game logs and a licensed player portrait are not available in this record.</p><Link href={'/team/'+team}>Team center →</Link></AccessibleDialog>}</section>;
+export function TeamPlayerLeaders({team,logo}:{team:string;logo?:string}){
+ const packet=useTeamObservation(team);
+ const edition=playerEdition(team,packet?.data?.playerStats);
+ return <PlayerStatsPanel key={team} edition={edition} logo={logo} loading={!packet}
+  stale={edition?.through?false:packet?.stale} refreshAt={edition?.through?undefined:packet?.refreshAt}/>;
 }
