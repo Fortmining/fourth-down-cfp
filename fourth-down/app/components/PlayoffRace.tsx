@@ -65,15 +65,15 @@ export default function PlayoffRace({feed,field,anchor,official}:{
       <div><h3>Fourth Down projection</h3>
         <strong>{seed?`Projected seed ${seed.seed}`:field.status==='conditional'?'Outside projected field':'Projection unavailable'}</strong>
         {field.status==='conditional'&&<p>{seed?`${seed.reason} · ` : ''}{anchor} bracket illustration.</p>}
-        {record&&<p>{record} overall{resume?.resumePosition!=null?` · Résumé No. ${resume.resumePosition}`:''}</p>}
+        {record&&<p>{record} overall{resume?.resumePosition!=null?` · Resume No. ${resume.resumePosition}`:''}</p>}
         {bestWin&&view&&<p>Top win by opponent strength: <Link href={`/game/${bestWin.gameId}`}>{bestWin.opponent} {bestWin.score}</Link> · {new Date(view.at).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"America/New_York"})} snapshot</p>}
-        {!resume&&<p>{packet===undefined?'Loading résumé evidence…':'Résumé evidence unavailable.'}</p>}
+        {!resume&&<p>{packet===undefined?'Loading resume evidence…':'Resume evidence unavailable.'}</p>}
       </div>
       <div><h3>{game?.live?'Game in progress':'Next game'}</h3>
         {game?<><Link href={`/game/${game.id}`}>{game.opponent}</Link>
           {!game.live&&<p>{date(game.date)}{game.tbd?' · Kickoff TBD':''}</p>}
           {outcomes.length>0&&<p>What If · {outcomes.map(outcome=>`${outcome.outcome}: ${outcome.after}`).sort().reverse().join(' · ')}</p>}
-          <p>{(game.conference||scenario?.status==='available'&&scenario.conferenceGame)?'The result also changes the conference record. ':''}The result changes résumé evidence. CFP selection effects are undetermined.</p>
+          <p>{(game.conference||scenario?.status==='available'&&scenario.conferenceGame)?'The result also changes the conference record. ':''}The result changes resume evidence. CFP selection effects are undetermined.</p>
         </>:<p>No remaining matchup is listed in the available schedule.</p>}
         <Link href={`/scenarios?team=${team.id}`} prefetch={false}>Explore What-If outcomes →</Link>
       </div>

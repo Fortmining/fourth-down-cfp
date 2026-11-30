@@ -1,0 +1,68 @@
+/* A shared sports desk: typography, team marks and ruled rows, with theme colors intact. */
+.fanApp{--sports-rule:color-mix(in srgb,var(--muted) 30%,transparent);font-variant-numeric:tabular-nums}
+.fanApp .pageHeading{padding:24px 0 22px;margin-bottom:20px;background:none;border-bottom:2px solid var(--sports-rule)}
+.fanApp .pageHeading h1{font-family:Impact,'Arial Narrow',system-ui,sans-serif;font-weight:800;letter-spacing:.015em;line-height:1.02;text-transform:uppercase;font-size:clamp(2.5rem,6.4vw,5.25rem);margin:8px 0 10px}
+.fanApp .pageHeading>p:last-child:not(.eyebrow){font-size:1rem;max-width:58ch;line-height:1.5}
+.fanApp .eyebrow{letter-spacing:.15em;font-size:.72rem;font-weight:800}
+.fanApp h2,.fanApp .sectionHeading h2{letter-spacing:-.035em;line-height:1.1}
+.fanApp .sectionHeading{margin-bottom:16px}
+.fanApp .homeSection{padding-top:24px;margin-top:24px}
+.fanApp .pageFeedStatus{font-size:.75rem;padding:10px 0;margin-bottom:20px}
+.fanApp .siteHeader{padding-top:16px;padding-bottom:16px}
+.fanApp .desktopTrackerNav a{padding:12px 10px;font-size:.83rem;border-radius:0}
+.fanApp .teamDirectory{gap:0 24px;border-top:1px solid var(--sports-rule)}
+.fanApp .teamDirectory>article{border:0;border-bottom:1px solid var(--sports-rule);border-radius:0;background:none;padding:18px 0;box-shadow:none}
+.fanApp .teamDirectory .directoryIdentity{gap:16px}
+.fanApp .teamDirectory .fanTeamMark{width:64px;height:64px;background:none;border-radius:0}
+.fanApp .teamDirectory .fanTeamMark img{width:60px;height:60px;object-fit:contain}
+.fanApp .teamDirectory h2{font-size:1.1rem}
+.fanApp .teamDirectory article>nav{border:0;margin-top:10px;padding-top:0;justify-content:flex-start;gap:20px;font-size:.76rem}
+.fanApp .destinationGrid{gap:0 28px;border-top:1px solid var(--sports-rule)}
+.fanApp .destinationGrid>a{border:0;border-bottom:1px solid var(--sports-rule);border-radius:0;box-shadow:none;background:none;padding:22px 0}
+.fanApp .programPicker,.fanApp .hubWelcome{border-radius:0;box-shadow:none;background:none;border:0;border-bottom:1px solid var(--sports-rule);padding:16px 0}
+.fanApp .personnelTabs{gap:22px;border-bottom:1px solid var(--sports-rule)}
+.fanApp .personnelTabs a{border:0;border-radius:0;background:none;padding:12px 0;color:var(--muted)}
+.fanApp .personnelTabs a[aria-current]{background:none;color:var(--ink);border-bottom:3px solid var(--mint)}
+.fanApp .raceGrid>:is(.roadPanel,.moversPanel),.fanApp .teamFinder{border:0;border-top:2px solid var(--sports-rule);border-radius:0;background:none;box-shadow:none;padding:22px 0}
+.fanApp .focusTeams article{border:0;border-bottom:1px solid var(--sports-rule);border-radius:0;background:none;padding:18px 0}
+.fanApp .programHero{border-radius:0;border-bottom:2px solid var(--sports-rule);padding:16px 0;background:none}
+.fanApp .programHero .fanTeamMark{width:88px;height:88px;background:none}
+.fanApp .programHero .fanTeamMark img{width:84px;height:84px;object-fit:contain}
+.fanApp .fanFooter{padding-top:26px;margin-top:38px}
+.sportsSectionNav{display:flex;gap:24px;flex-wrap:wrap;border-bottom:1px solid var(--sports-rule);margin-bottom:20px}
+.sportsSectionNav a{padding:12px 0;color:var(--muted);font-weight:750;text-decoration:none}
+.sportsSectionNav a[aria-current=page]{color:var(--ink);border-bottom:3px solid var(--mint)}
+.sportsViewTabs{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+.sportsViewTabs button{min-height:44px;border-radius:4px;padding:9px 16px}
+.sportsViewTabs button[aria-pressed=true]{color:var(--bg);background:var(--mint);border-color:var(--mint)}
+.sportsFilters{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:18px 0}
+.sportsFilters label:first-child{flex:1;min-width:160px}
+.sportsFilters input,.sportsFilters select{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--sports-rule);border-radius:4px;background:var(--panel);color:var(--ink);font:inherit}
+.sportsFilters button{min-height:46px;padding:10px 18px}
+.sportsTableHeading{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-top:28px}
+.sportsTableHeading h2{margin:0;font-size:1.6rem}.sportsTableHeading>span{font-size:.76rem;color:var(--muted)}
+.sportsTableScroll{overflow:auto;border-top:2px solid var(--sports-rule);margin-top:12px}
+.sportsTable{border-collapse:collapse;width:100%;font-size:.88rem;text-align:left}
+.sportsTable th,.sportsTable td{padding:14px 10px;border-bottom:1px solid var(--sports-rule);white-space:nowrap}
+.sportsTable thead th{font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.sportsTable th:first-child,.sportsTable td:first-child{padding-left:0;color:var(--muted);width:35px}
+.sportsTable tbody th{white-space:normal;min-width:155px}
+.sportsTable tbody th a{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit}
+.sportsTable .fanTeamMark{flex-shrink:0;background:none;width:40px;height:40px}
+.sportsTable .fanTeamMark img{width:38px;height:38px;object-fit:contain}
+.sportsTable small{display:block;color:var(--muted);font-size:.67rem;font-weight:400;margin-top:3px}
+.sportsStatValue{font-size:1.25rem;font-weight:800}
+.sportsMethod{margin-top:24px;color:var(--muted);font-size:.82rem;line-height:1.6}.sportsMethod summary{cursor:pointer;font-weight:700;color:var(--ink);padding:12px 0}
+.nationalPlayerList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 28px;border-top:2px solid var(--sports-rule)}
+.nationalPlayerList article{display:flex;gap:14px;align-items:center;padding:20px 0;border-bottom:1px solid var(--sports-rule);min-width:0}
+.nationalPlayerList h2{font-size:1.05rem;margin:5px 0}.nationalPlayerList small,.nationalPlayerList a{font-size:.75rem}.nationalPlayerList small{color:var(--muted)}
+.gameProbability{padding:16px 0;border-bottom:1px solid var(--sports-rule);margin:10px 0 16px}
+.gameProbability header,.probabilityTeams{display:flex;justify-content:space-between;gap:20px}.gameProbability header small{color:var(--muted);font-size:.7rem}
+.probabilityTeams{margin:12px 0 9px;font-size:.75rem}.probabilityTeams>span:last-child{text-align:right}.probabilityTeams b{display:block;font-size:1.4rem;line-height:1.4}
+.probabilityBar{display:flex;gap:3px;height:7px;background:var(--panel);overflow:hidden}.probabilityBar>span:first-child{background:#94a3b8}.probabilityBar>span:last-child{background:var(--mint)}
+.gameProbability details{margin-top:12px;font-size:.74rem;color:var(--muted)}.gameProbability summary{cursor:pointer}.gameProbability svg{width:100%;height:110px;margin-top:12px;overflow:visible}.gameProbability polyline{stroke:var(--mint);stroke-width:3;vector-effect:non-scaling-stroke}.gameProbability circle{fill:var(--ink)}.probabilityMidline{stroke:var(--sports-rule);stroke-width:1;stroke-dasharray:6 5;vector-effect:non-scaling-stroke}.gameProbability input{width:100%;min-height:44px;accent-color:var(--mint)}
+@media(min-width:1000px){.fanApp .teamDirectory{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:720px) and (max-width:1099px){.nationalPlayerList{grid-template-columns:repeat(2,minmax(0,1fr))}.fanApp .desktopTrackerNav a{padding:10px 6px;font-size:.76rem}}
+@media(max-width:719px){.fanApp .pageHeading{padding:18px 0 16px;margin-bottom:16px}.fanApp .pageHeading h1{font-size:2.7rem}.fanApp .siteHeader{padding:12px 0}.fanApp .homeSection{padding-top:20px;margin-top:20px}.fanApp .teamDirectory>article{padding:14px 0}.fanApp .teamDirectory .fanTeamMark{width:56px;height:56px}.fanApp .teamDirectory .fanTeamMark img{width:52px;height:52px}.nationalPlayerList{grid-template-columns:1fr}.sportsTableHeading{align-items:start;flex-direction:column;gap:8px}.sportsFilters{gap:10px}.sportsFilters label{flex:1;min-width:140px}.sportsTable{font-size:.76rem}.sportsTable th,.sportsTable td{padding:12px 7px}.sportsTable small{font-size:.6rem}.sportsTable tbody th{min-width:135px}.sportsStatValue{font-size:1.1rem}.sportsTable .fanTeamMark{width:30px;height:30px}.sportsTable .fanTeamMark img{width:28px;height:28px}}
+@media(prefers-reduced-motion:reduce){.gameProbability *{scroll-behavior:auto}}
+.gameEfficiency{border-bottom:1px solid var(--sports-rule);padding:16px 0}.gameEfficiency>header{display:flex;justify-content:space-between;gap:16px;font-size:.85rem}.gameEfficiency small{font-size:.68rem;color:var(--muted)}.gameEfficiency>div{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:16px}.gameEfficiency>div>div{display:flex;flex-wrap:wrap;gap:12px 22px}.gameEfficiency>div>div>b{flex-basis:100%;font-size:.8rem}.gameEfficiency span{font-size:1.35rem;font-weight:800}.gameEfficiency span small{display:block;font-weight:400}.gameEfficiency details{margin-top:14px;font-size:.74rem;color:var(--muted)}.gameEfficiency summary{cursor:pointer}.gameEfficiency details p{line-height:1.5}

@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 process.env.NEXT_PUBLIC_FOURTH_DOWN_PULSE_RSS='headlines-v1';
-const {parseNewsFeed,permittedAdapters}=await import('../app/lib/news-pulse-ingestion.ts');
+const {parseNewsFeed,NEWS_LIMITS,permittedAdapters}=await import('../app/lib/news-pulse-ingestion.ts');
 const {pulseSource}=await import('../app/lib/pulse-source-registry.ts');
 const {newsCardImage,newsPreviewImage}=await import('../app/lib/news-pulse-media.ts');
 const {defaultPulseFeed,readPulseFeedState,pulseFeedItems,pulseRelativeTime}=await import('../app/lib/pulse-feed-view.ts');
 const now=Date.parse('2026-11-27T20:00:00Z');
 const feed=(link='https://www.foxsports.com/stories/college-football/michigan-recruiting-news',image='https://a57.foxsports.com/example.jpg')=>`<rss xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><item><title>Michigan recruiting update</title><link>${link}</link><pubDate>Fri, 27 Nov 2026 12:00:00 -0500</pubDate><description><![CDATA[<p>Publisher-supplied brief.</p><script>unsafe()</script>]]></description><content:encoded><![CDATA[Full article must never be republished.]]></content:encoded><media:group><media:content type="image/jpeg" url="https://statics.foxsports.com/full.jpg"/><media:thumbnail url="${image}"/></media:group></item></channel></rss>`;
-test('only the documented FOX feed is activated; verified CBS/NBC endpoints remain permission-gated',()=>{
- assert.equal(pulseSource('fox-cfb')?.permission,'granted');assert.ok(permittedAdapters().some(s=>s.id==='fox-cfb'));assert.ok(permittedAdapters().length<=9);
+test('FOX and Yahoo feeds are activated; verified CBS/NBC endpoints remain permission-gated',()=>{
+ assert.equal(pulseSource('yahoo-cfb')?.connected,true);assert.ok(permittedAdapters().some(s=>s.id==='yahoo-cfb'));assert.equal(pulseSource('fox-cfb')?.permission,'granted');assert.ok(permittedAdapters().some(s=>s.id==='fox-cfb'));assert.ok(permittedAdapters().length<=NEWS_LIMITS.sources);
  for(const id of ['cbs-cfb','nbc-cfb']){assert.equal(pulseSource(id)?.connected,false);assert.equal(pulseSource(id)?.availability,'permission-needed');assert.ok(!permittedAdapters().some(s=>s.id===id));assert.throws(()=>parseNewsFeed(feed(),id,now),/permission/);}
 });
 test('reader only receives a plain feed teaser and a verified feed thumbnail, never full article HTML',()=>{

@@ -1,10 +1,12 @@
+import analytics from '../data/sports-analytics-2026.json' with {type:'json'};
+import {normalizeGameProbability,type GameProbability} from './game-probability.ts';
 /** ESPN summary adapter. Coordinates are offense-relative yards to goal, never ball tracking. */
 type Raw = Record<string, any>;
 export type PlayAnimation={kind:'pass'|'rush'|'punt'|'kickoff'|'field-goal'|'extra-point'|'ground';from:number;to:number;teamId:string;basis:'reported-spots'|'reported-kick-distance'|'confirmed-scoring-kick';result:string|null};
 export type FieldPlay = {id:string; text:string; clock:string; period:number|null; teamId:string|null; start:number|null; end:number|null; yards:number|null; downDistance:string|null; firstDown:number|null; trace:boolean;animation?:PlayAnimation|null;kickResult?:'Good'|'Missed'|'Blocked'|null;endTeamId?:string|null;endPosition?:number|null;stoppage?:string|null;wallclock?:string|null};
 export type GameSituation = {downDistance:string|null;possessionTeamId:string|null;basis:'provider'|'last-play'};
 export type FieldBranding = {kind:'home'|'neutral'|'unknown';teamName:string|null;logo:string|null;color:string|null};
-export type GameCenterData = {stoppage?:string|null;latestPlayAt?:string|null;ballPosition?:{teamId:string;yardsToEndzone:number;firstDown:number|null;basis:'provider'|'last-play'}|null;currentDrive?:{id:string;teamId:string;description:string;plays:number|null;yards:number|null;elapsed:string|null}|null;situation:GameSituation|null;branding:FieldBranding;neutral:boolean|null; venue:string|null; homeTeamId:string|null; teams:{id:string;name:string;score:string;logo:string|null}[]; drives:{id:string;team:string;result:string;description:string;plays:FieldPlay[]}[]; teamStats:{teamId:string;name:string;stats:{label:string;value:string}[]}[]; playerStats:{teamId:string;groups:{name:string;labels:string[];players:{name:string;espnId?:string;values:string[]}[]}[]}[]};
+export type GameCenterData = {gameEfficiency?:{teams:{id:string;plays:number;epaPerPlay:number;successRate:number}[];through:string}|null;winProbability?:GameProbability|null;stoppage?:string|null;latestPlayAt?:string|null;ballPosition?:{teamId:string;yardsToEndzone:number;firstDown:number|null;basis:'provider'|'last-play'}|null;currentDrive?:{id:string;teamId:string;description:string;plays:number|null;yards:number|null;elapsed:string|null}|null;situation:GameSituation|null;branding:FieldBranding;neutral:boolean|null; venue:string|null; homeTeamId:string|null; teams:{id:string;name:string;score:string;logo:string|null}[]; drives:{id:string;team:string;result:string;description:string;plays:FieldPlay[]}[]; teamStats:{teamId:string;name:string;stats:{label:string;value:string}[]}[]; playerStats:{teamId:string;groups:{name:string;labels:string[];players:{name:string;espnId?:string;values:string[]}[]}[]}[]};
 const list=(v:unknown):any[]=>Array.isArray(v)?v:[];
 const rows=(v:unknown):Raw[]=>list(v).filter(x=>x!==null&&typeof x==='object');
 const id=(v:unknown):string|null=>/^[1-9]\d{0,11}$/.test(String(v))?String(v):null;
@@ -105,5 +107,10 @@ export function normalizeGameCenter(raw:Raw):GameCenterData {
   const d=raw.drives?.current;
   if(d?.id&&id(d.team?.id)===teamId)currentDrive={id:String(d.id),teamId,description:str(d.description),plays:Number.isInteger(d.offensivePlays)&&d.offensivePlays>=0?d.offensivePlays:null,yards:typeof d.yards==='number'&&Number.isFinite(d.yards)?d.yards:null,elapsed:str(d.timeElapsed?.displayValue)||null};
  }
- return {stoppage,latestPlayAt:latest?.wallclock||null,ballPosition,currentDrive,situation,branding,teams,neutral,venue:str(raw.gameInfo?.venue?.fullName)||null,homeTeamId:rows(c?.competitors).find((t:Raw)=>t.homeAway==='home')?.team?.id||null,drives,teamStats,playerStats};
+ const modelGames=analytics.games as Record<string,Record<string,{plays:number;epaPerPlay:number;successRate:number}>>;
+ const model=raw.header?.season?.year===analytics.season?modelGames[String(raw.header?.id)]:undefined;
+ const modeled=teams.flatMap(t=>model?.[t.id]?[{id:t.id,...model[t.id]}]:[]);
+ const gameEfficiency=modeled.length===2?{teams:modeled,through:analytics.throughGameDate}:null;
+ const winProbability=normalizeGameProbability(raw.winprobability,c,new Set(drives.flatMap(d=>d.plays.map(p=>p.id))));
+ return {gameEfficiency,winProbability,stoppage,latestPlayAt:latest?.wallclock||null,ballPosition,currentDrive,situation,branding,teams,neutral,venue:str(raw.gameInfo?.venue?.fullName)||null,homeTeamId:rows(c?.competitors).find((t:Raw)=>t.homeAway==='home')?.team?.id||null,drives,teamStats,playerStats};
 }

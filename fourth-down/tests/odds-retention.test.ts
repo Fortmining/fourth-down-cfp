@@ -29,7 +29,8 @@ test('expired and revoked remembered devices deny, authorized records survive be
  process.env.ODDS_PILOT_REDIS_URL='https://test.upstash.io';process.env.ODDS_PILOT_REDIS_TOKEN='fixture';
  try{for(const [record,expected] of [[[{hash,expires:now+86400000}],true],[[{hash,expires:now-1}],false],[[],false]] as const){globalThis.fetch=async()=>Response.json({result:JSON.stringify(record)});assert.equal(await authorizedDevice(value),expected);}}finally{globalThis.fetch=before;process.env=env;}
 });
-test('cache miss reserves once; simultaneous reads cannot fan out provider calls',async()=>{
+test('cache miss reserves once; simultaneous reads cannot fan out provider calls',async(t)=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-11-28T17:00:00Z')});
  const before=globalThis.fetch,env={...process.env};let grants=0,calls=0;process.env.ODDS_PILOT_REDIS_URL='https://test.upstash.io';process.env.ODDS_PILOT_REDIS_TOKEN='fixture';
  globalThis.fetch=async(_url,init)=>{const command=JSON.parse(String(init?.body));return Response.json({result:command[0]==='GET'?null:++grants===1?1:0});};
  const provider={id:'fixture',fetchPregame:async()=>{calls++;return {...snapshot(),observedAt:new Date().toISOString(),quotes:[]};}};

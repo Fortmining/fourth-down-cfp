@@ -1,0 +1,156 @@
+{
+  "modelVersion": "resume-shadow-v1.2.0",
+  "label": "Version-pinned 2025 out-of-sample resume-order agreement with next seven-day FBS game results",
+  "aggregate": [
+    {
+      "id": "candidate-35-35-10-20",
+      "correct": 200,
+      "scored": 287,
+      "agreement": 0.6968641114982579
+    },
+    {
+      "id": "resume-first-40-40-10-10",
+      "correct": 199,
+      "scored": 287,
+      "agreement": 0.6933797909407665
+    },
+    {
+      "id": "poll-heavy-30-30-10-30",
+      "correct": 198,
+      "scored": 287,
+      "agreement": 0.6898954703832753
+    },
+    {
+      "id": "sensitivity-W30-P25",
+      "correct": 198,
+      "scored": 287,
+      "agreement": 0.6898954703832753
+    },
+    {
+      "id": "sensitivity-W40-P15",
+      "correct": 200,
+      "scored": 287,
+      "agreement": 0.6968641114982579
+    },
+    {
+      "id": "sensitivity-R30-P25",
+      "correct": 199,
+      "scored": 287,
+      "agreement": 0.6933797909407665
+    },
+    {
+      "id": "sensitivity-R40-P15",
+      "correct": 200,
+      "scored": 287,
+      "agreement": 0.6968641114982579
+    }
+  ],
+  "controls": [
+    {
+      "id": "colley-fbs-reference",
+      "scored": 287,
+      "correct": 203,
+      "candidateCorrectOnSameGames": 200,
+      "candidateOnly": 5,
+      "controlOnly": 8,
+      "disagreements": 13
+    },
+    {
+      "id": "current-win-percentage",
+      "scored": 250,
+      "correct": 180,
+      "candidateCorrectOnSameGames": 180,
+      "candidateOnly": 2,
+      "controlOnly": 2,
+      "disagreements": 4
+    },
+    {
+      "id": "published-poll-anchor",
+      "scored": 89,
+      "correct": 71,
+      "candidateCorrectOnSameGames": 71,
+      "candidateOnly": 2,
+      "controlOnly": 2,
+      "disagreements": 4
+    }
+  ],
+  "selectionAccuracyValidated": false,
+  "playoffProbabilities": false,
+  "limitations": [
+    "Git commit metadata is archival evidence, not an ESPN first-publication receipt",
+    "Historical published poll editions were retrieved later and conservatively lagged by at least 24 hours",
+    "Incomplete input vintages are excluded from aggregate",
+    "Resume ordering is not a calibrated game predictor or CFP selection forecast",
+    "Small, overlapping team samples; no weights were selected or tuned using these results"
+  ],
+  "windows": [
+    {
+      "asOf": "2025-10-05T10:42:30Z",
+      "commit": "cdaa30230f7eaac10909f35fe3658e48327dc05f",
+      "nextObservation": "2025-10-19T07:18:16Z",
+      "coverageComplete": true,
+      "issues": [],
+      "outcomes": 56
+    },
+    {
+      "asOf": "2025-10-19T07:18:16Z",
+      "commit": "d51c9bdd3493d19b139cce3ea11965b167c56e26",
+      "nextObservation": "2025-10-26T07:19:57Z",
+      "coverageComplete": true,
+      "issues": [],
+      "outcomes": 52
+    },
+    {
+      "asOf": "2025-10-26T07:19:57Z",
+      "commit": "f862fedee1d3618bc4df1ec4418d670599aa2645",
+      "nextObservation": "2025-11-02T07:25:07Z",
+      "coverageComplete": false,
+      "issues": [
+        "Invalid/missing archived final scores: 401762874"
+      ],
+      "outcomes": 52
+    },
+    {
+      "asOf": "2025-11-02T07:25:07Z",
+      "commit": "b92eea78508a0b2317f3a3d44df9b5eb0aec623f",
+      "nextObservation": "2025-11-09T09:35:13Z",
+      "coverageComplete": true,
+      "issues": [],
+      "outcomes": 50
+    },
+    {
+      "asOf": "2025-11-09T09:35:13Z",
+      "commit": "69329be4c9ef50b7f5ed8684ca83552d6dbd3c5e",
+      "nextObservation": "2025-11-16T07:29:18Z",
+      "coverageComplete": false,
+      "issues": [
+        "Invalid/missing archived final scores: 401762505"
+      ],
+      "outcomes": 58
+    },
+    {
+      "asOf": "2025-11-16T07:29:18Z",
+      "commit": "153e1ec9bbd4ac327bc633b1f449ddfaeea00e12",
+      "nextObservation": "2025-11-23T07:34:52Z",
+      "coverageComplete": true,
+      "issues": [],
+      "outcomes": 60
+    },
+    {
+      "asOf": "2025-11-23T07:34:52Z",
+      "commit": "a2c12415745f70dcbd3ec2811eca5e491d25b1d2",
+      "nextObservation": "2025-11-30T07:37:29Z",
+      "coverageComplete": true,
+      "issues": [],
+      "outcomes": 66
+    },
+    {
+      "asOf": "2025-11-30T07:37:29Z",
+      "commit": "6675267af3dc0fd24c1ef0076a0b462fe667a32b",
+      "nextObservation": "2025-12-06T17:16:34Z",
+      "coverageComplete": true,
+      "issues": [],
+      "outcomes": 4
+    }
+  ]
+}
