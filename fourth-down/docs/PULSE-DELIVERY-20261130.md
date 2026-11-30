@@ -23,3 +23,10 @@ Authenticated device inspection returns only that device's recent Pulse evidence
 Physical iPhone receipt remains UNCONFIRMED. In the installed Production app: Settings → Notifications → Device & delivery → Test Pulse injury alert, then lock the phone. Confirm seeing the labeled alert; tap it to reopen Settings. Inspect this device can distinguish provider acceptance, worker selection and display acknowledgement. A browser acknowledgement is still not proof that the user saw the OS banner.
 
 After the device gate, continue the coordinated job with the existing national roster/image result, SportsDataverse data reuse, the sports-app visual system and Game Center improvements. Do not merge the old private model PR merely to satisfy this repair.
+
+
+## Physical test result and follow-up
+
+The user reported no iPhone alert after five minutes. Device 6bd270393c2f returned “Latest Pulse: provider-accepted at 2026-11-30T18:20:00.770Z.” This is a failed user-visible acceptance test, not a fix confirmation. The latest-record summary cannot establish that an earlier received/displayed record is absent.
+
+Read-only inspection now asks the active worker for its actual revision, stored-settings presence and injury selection, checks the browser subscription against its capability, and lists all retained stages for Pulse events. The server logs only a compact sanitized inspection summary under the existing Vercel project so the operator can read the result without a dispatch secret or exposing subscription credentials. No additional push, opt-in, preference change, subscription replacement or worker database migration is performed by inspection.
