@@ -68,9 +68,10 @@ export async function inspectThisDevice(){
   request.onsuccess=()=>{const db=request.result;if(!db.objectStoreNames.contains('settings')){db.close();resolve(undefined);return;}const tx=db.transaction('settings','readonly');const get=tx.objectStore('settings').get('preferences');get.onsuccess=()=>resolve(normalizePreferences(get.result).following);get.onerror=()=>resolve(undefined);tx.oncomplete=()=>db.close();};
  });
  const registration=await navigator.serviceWorker?.getRegistration('/');
+ let subscriptionKeysHash:string|null=null;
  let pushSubscriptionPresent:boolean|null=null,subscriptionMatchesControl:boolean|null=null,workerScriptExpected:boolean|null=null;
  try{const subscription=await registration?.pushManager?.getSubscription();pushSubscriptionPresent=!!subscription;
-  if(subscription&&typeof crypto!=='undefined'&&crypto.subtle){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(subscription.endpoint));subscriptionMatchesControl=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')===control.id;}
+  if(subscription&&typeof crypto!=='undefined'&&crypto.subtle){const keys=subscription.toJSON().keys;if(keys){const keyBytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify({auth:keys.auth,p256dh:keys.p256dh})));subscriptionKeysHash=Array.from(new Uint8Array(keyBytes),b=>b.toString(16).padStart(2,'0')).join('');}const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(subscription.endpoint));subscriptionMatchesControl=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')===control.id;}
   if(registration?.active?.scriptURL){const script=new URL(registration.active.scriptURL);workerScriptExpected=script.origin===location.origin&&script.pathname==='/alerts-sw.js';}
  }catch{}
  const local=readPreferences();
@@ -81,7 +82,7 @@ export async function inspectThisDevice(){
   registration.active.postMessage({type:'alert-diagnostics',probe:{id:'pulse-test:inspection',types:['newsAvailability'],teamIds:local.favorites.slice(0,1).map(t=>t.id),observedAt:Date.now()}},[channel.port2]);
  });
  const response=await fetch('/api/alerts/diagnostics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-  ...control,workerEvidence,pushSubscriptionPresent,subscriptionMatchesControl,workerScriptExpected,workerPending:localStorage.getItem('fourth-down-worker-pending')==='true',syncHistory:readSyncHistory(),clientNow:Date.now(),workerFollowing,localFollowing:readPreferences().following,
+  ...control,subscriptionKeysHash,workerEvidence,pushSubscriptionPresent,subscriptionMatchesControl,workerScriptExpected,workerPending:localStorage.getItem('fourth-down-worker-pending')==='true',syncHistory:readSyncHistory(),clientNow:Date.now(),workerFollowing,localFollowing:readPreferences().following,
   pendingSettings:localStorage.getItem('fourth-down-alert-settings-pending-v1')==='true',followingPending:localStorage.getItem('fourth-down-following-pending')==='true',
   permission:typeof Notification==='undefined'?'unsupported':Notification.permission,
   standalone:window.matchMedia('(display-mode: standalone)').matches||(navigator as Navigator&{standalone?:boolean}).standalone===true,
@@ -89,6 +90,6 @@ export async function inspectThisDevice(){
  })});
  const result=await response.json();if(!response.ok)throw Error(result.error||'Could not save device diagnostics.');
  const stages=(result.pulseDelivery||[]).map((e:{kind:string;outcome?:string;at:string})=>`${e.outcome||e.kind} at ${e.at}`).join('; ')||'No retained Pulse events';
- return `Device ${result.deviceAlias}. Pulse stages: ${stages}. Worker: ${workerEvidence.workerBuild||'no diagnostic reply'}; injury selection: ${workerEvidence.pulseSelected===true?'yes':workerEvidence.pulseSelected===false?'no':'unknown'}. Subscription matches this app: ${subscriptionMatchesControl===true?'yes':subscriptionMatchesControl===false?'no':'unknown'}; worker path: ${workerScriptExpected===true?'expected':workerScriptExpected===false?'unexpected':'unknown'}. Permission: ${typeof Notification==='undefined'?'unsupported':Notification.permission}. No test sent.`;
+ return `Device ${result.deviceAlias}. Pulse stages: ${stages}. Worker: ${workerEvidence.workerBuild||'no diagnostic reply'}; injury selection: ${workerEvidence.pulseSelected===true?'yes':workerEvidence.pulseSelected===false?'no':'unknown'}. Subscription matches this app: ${subscriptionMatchesControl===true?'yes':subscriptionMatchesControl===false?'no':'unknown'}; encryption keys match: ${result.subscriptionKeysMatch===true?'yes':result.subscriptionKeysMatch===false?'no':'unknown'}; worker path: ${workerScriptExpected===true?'expected':workerScriptExpected===false?'unexpected':'unknown'}. Permission: ${typeof Notification==='undefined'?'unsupported':Notification.permission}. No test sent.`;
 
 }
