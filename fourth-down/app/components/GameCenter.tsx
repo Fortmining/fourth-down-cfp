@@ -1,6 +1,7 @@
 "use client";
 import {GoalpostsLayer} from './Goalpost';
 import PlayerArtwork from './PlayerArtwork';
+import GameProbability from './GameProbability';
 import AccessibleDialog from './AccessibleDialog';
 import { useEffect, useState, useRef } from 'react';
 import {isOlderGamePacket} from '../lib/gamecast-freshness';
@@ -101,6 +102,8 @@ export default function GameCenter({ id, fallbackGame, refreshRevision=0 }: {
     <b>{source?.status === 'pre' ? (source.kickoffTbd ? 'Time TBD' : new Date(source.date).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : source?.status === 'post' ? 'Game complete' : source?.detail || 'Status unavailable'}</b>
     </div>
     </div>
+    {data?.winProbability&&<GameProbability data={data.winProbability} teams={teams} selected={selected} onSelect={setSelected}/>}
+    {source?.status==='post'&&data?.gameEfficiency&&<section className="gameEfficiency"><header><b>Game efficiency</b><small>SportsDataverse EPA</small></header><div>{data.gameEfficiency.teams.map(t=><div key={t.id}><b>{teams.find(team=>team.id===t.id)?.name}</b><span>{t.epaPerPlay.toFixed(2)}<small>EPA / play</small></span><span>{(t.successRate*100).toFixed(1)}%<small>Success</small></span></div>)}</div><details><summary>Model details</summary><p>Completed-game cfbfastR model. Rushes and dropbacks, including sacks; no-play penalties excluded. Success means positive EPA. Unadjusted for opponent. Dated archive through {new Date(data.gameEfficiency.through).toLocaleDateString(undefined,{month:'short',day:'numeric'})}.</p></details></section>}
     {selected&&<div className="gcReplayNotice">Viewing an earlier play — live score above <button onClick={()=>setSelected(null)}>Return to live</button></div>}
     <div className="gcSituation">{source?.status==='pre'?'Awaiting Kickoff':data?.stoppage || data?.situation?.downDistance || (source?.status === 'post' ? 'Full time' : source?.status === 'pre' ? 'Awaiting Kickoff' : play?.kickResult ? `Kick ${play.kickResult.toLowerCase()} · awaiting next possession` : 'Waiting for the next update')}{data?.situation?.basis === 'last-play' && <small>Last reported play</small>}</div>
     </div>{error && <p className="gcNotice" role="status">{error}</p>}<div className="gcFieldStage" ref={fieldRef}>

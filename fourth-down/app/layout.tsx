@@ -1,5 +1,6 @@
 import "./style.css";
 import "./premium.css";
+import "./sports.css";
 import { appleTouchIcon } from "./lib/apple-touch-icon";
 import type { Metadata, Viewport } from "next";
 export const viewport: Viewport = { themeColor: "#14243B", viewportFit: "cover" };
