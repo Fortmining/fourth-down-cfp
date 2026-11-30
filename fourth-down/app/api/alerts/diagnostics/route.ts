@@ -1,6 +1,6 @@
 import {sanitizeDeviceSubscriptionFacts,mergeGameAudit} from '../../../lib/worker-diagnostics';
 import {NextResponse} from 'next/server';
-import {appendDeliveryAudit,cronAuthorized,redis,loadSubscription,sameToken,SUBS,type SavedSubscription} from '../../../lib/push-store';
+import {appendDeliveryAudit,cronAuthorized,redis,loadSubscription,sameToken,tokenHash,SUBS,type SavedSubscription} from '../../../lib/push-store';
 import {normalizePreferences,type AlertFeed} from '../../../lib/alerts';
 import {sanitizeSyncAttempt} from '../../../lib/kickoff-diagnostics';
 export const dynamic='force-dynamic';
@@ -50,7 +50,8 @@ export async function POST(request:Request){
   const workerFollowing=normalizePreferences({following:d.workerFollowing}).following;
   const syncHistory=(Array.isArray(d.syncHistory)?d.syncHistory:[]).slice(-40).map(sanitizeSyncAttempt).filter(Boolean);
   const input=d.workerEvidence;const workerEvidence={workerBuild:typeof input?.workerBuild==='string'&&/^[a-z0-9-]{1,48}$/.test(input.workerBuild)?input.workerBuild:null,settingsPresent:input?.settingsPresent===true,pulseSelected:input?.pulseSelected===true};
-  const report={workerEvidence,...sanitizeDeviceSubscriptionFacts(d),syncHistory,reportedAt:new Date().toISOString(),clientReportedAt:iso(d.clientNow),clockOffsetMs:Number.isFinite(d.clientNow)?Date.now()-d.clientNow:null,
+  const subscriptionKeysMatch=typeof d.subscriptionKeysHash==='string'&&/^[a-f0-9]{64}$/.test(d.subscriptionKeysHash)?tokenHash(JSON.stringify({auth:saved.subscription.keys.auth,p256dh:saved.subscription.keys.p256dh}))===d.subscriptionKeysHash:null;
+  const report={subscriptionKeysMatch,workerEvidence,...sanitizeDeviceSubscriptionFacts(d),syncHistory,reportedAt:new Date().toISOString(),clientReportedAt:iso(d.clientNow),clockOffsetMs:Number.isFinite(d.clientNow)?Date.now()-d.clientNow:null,
    workerFollowing,localFollowing:normalizePreferences({following:d.localFollowing}).following,
    pendingSettings:d.pendingSettings===true,followingPending:d.followingPending===true,standalone:d.standalone===true,workerPresent:d.workerPresent===true,
    permission:['granted','denied','default','unsupported'].includes(d.permission)?d.permission:null,platform:['ios','macos','other'].includes(d.platform)?d.platform:null};
@@ -58,7 +59,7 @@ export async function POST(request:Request){
   const [rawAudit,rawCheck]=await Promise.all([redis('LRANGE',`fd:v06:audit:${d.id}`,0,199),redis('GET','fd:v05:last-check')]);
   const pulseDelivery=(rawAudit||[]).map((raw:string)=>JSON.parse(raw)).filter((entry:{eventId?:string})=>entry.eventId?.startsWith('pulse-news:')||entry.eventId?.startsWith('pulse-test:')).slice(0,8).map((entry:Record<string,unknown>)=>Object.fromEntries(['kind','eventId','at','outcome','status','stage','workerBuild','platform'].filter(key=>entry[key]!==undefined).map(key=>[key,entry[key]])));
   const check=rawCheck?JSON.parse(rawCheck):null;
-  console.info('Pulse device inspection',JSON.stringify({deviceAlias:d.id.slice(0,12),workerEvidence,subscriptionMatchesControl:report.subscriptionMatchesControl,workerScriptExpected:report.workerScriptExpected,permission:report.permission,standalone:report.standalone,pulseDelivery}));
-  return json({ok:true,deviceAlias:d.id.slice(0,12),workerFollowCount:workerFollowing?.items.length||0,pulseDelivery,pulseCheck:check?{at:check.at,summary:check.pulseNews??null}:null});
+  console.info('Pulse device inspection',JSON.stringify({deviceAlias:d.id.slice(0,12),workerEvidence,subscriptionMatchesControl:report.subscriptionMatchesControl,subscriptionKeysMatch,workerScriptExpected:report.workerScriptExpected,permission:report.permission,standalone:report.standalone,pulseDelivery}));
+  return json({ok:true,subscriptionKeysMatch,deviceAlias:d.id.slice(0,12),workerFollowCount:workerFollowing?.items.length||0,pulseDelivery,pulseCheck:check?{at:check.at,summary:check.pulseNews??null}:null});
  }catch{return json({error:'Could not save device report'},503);}
 }

@@ -586,5 +586,11 @@ test('device Pulse inspection requires its capability and excludes other devices
  h.command(['LPUSH',`fd:v06:audit:${cap.id}`,JSON.stringify({kind:'browser-displayed',eventId:'pulse-test:own',at:new Date().toISOString(),outcome:'displayed',workerBuild:'pulse-evidence-20261130'})]);
  h.command(['LPUSH',`fd:v06:audit:${other.id}`,JSON.stringify({kind:'browser-displayed',eventId:'pulse-test:other-secret',at:new Date().toISOString()})]);
  assert.equal((await h.diagnostics.POST(request({id:cap.id,token:'f'.repeat(64)}))).status,403);
- const response=await h.diagnostics.POST(request({id:cap.id,token:cap.token,workerEvidence:{workerBuild:'pulse-evidence-20261130',settingsPresent:true,pulseSelected:true},permission:'granted',platform:'ios',subscriptionMatchesControl:true}));assert.equal(response.status,200);const result=await response.json();assert.equal(result.pulseDelivery[0].eventId,'pulse-test:own');const text=JSON.stringify(result);for(const secret of [cap.token,other.id,'other-secret','fcm.googleapis.com','p256dh'])assert.equal(text.includes(secret),false);
+ const response=await h.diagnostics.POST(request({id:cap.id,token:cap.token,workerEvidence:{workerBuild:'pulse-evidence-20261130',settingsPresent:true,pulseSelected:true},permission:'granted',platform:'ios',subscriptionMatchesControl:true,subscriptionKeysHash:h.store.tokenHash(JSON.stringify({auth:endpoint.keys.auth,p256dh:endpoint.keys.p256dh}))}));assert.equal(response.status,200);const result=await response.json();assert.equal(result.subscriptionKeysMatch,true);assert.equal(result.pulseDelivery[0].eventId,'pulse-test:own');const text=JSON.stringify(result);for(const secret of [cap.token,other.id,'other-secret','fcm.googleapis.com','p256dh'])assert.equal(text.includes(secret),false);
+});
+
+
+test('device inspection compares encryption material without returning it and distinguishes missing evidence',async()=>{
+ const h=harness();await run(h);const cap=await subscribe(h,alerts.defaultAlertPreferences());
+ for(const [hash,expected]of [['0'.repeat(64),false],[undefined,null]]){const response=await h.diagnostics.POST(request({id:cap.id,token:cap.token,subscriptionKeysHash:hash}));assert.equal(response.status,200);assert.equal((await response.json()).subscriptionKeysMatch,expected);}
 });
