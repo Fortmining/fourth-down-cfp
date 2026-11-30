@@ -9,7 +9,7 @@ export async function POST(request:Request){
   const raw=await request.text();if(raw.length>2000)return reply({error:'Request too large'},413);const {id,token,action,eventId}=JSON.parse(raw);
   if(typeof id!=='string'||!/^\w{64}$/.test(id)||typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))return reply({error:'Device controls required'},400);
   const saved=await loadSubscription(id);if(!saved||!sameToken(token,saved.tokenHash))return reply({error:'Device controls unavailable'},403);
-  const key=`fd:v08:inbox:${id}`;
+  const key=`fd:v08:inbox:${saved.deliveryId??id}`;
   if(action==='clear'){await redis('DEL',key);return reply({ok:true});}
   if(!['list','dismiss'].includes(action))return reply({error:'Invalid action'},400);
   const rawEntries:string[]=await redis('LRANGE',key,0,99)||[];

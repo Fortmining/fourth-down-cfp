@@ -19,8 +19,8 @@ export async function GET(request:Request){
     if(++scanned>1000)throw Error('Audience limit');
     const s=JSON.parse(entries[i+1]) as SavedSubscription;
     const [kickoff,final,delivery,report,history,kickoffHistory,eventHistory]=await Promise.all([
-     redis('GET',`fd:v05:sent:${s.id}:game:${gameId}:kickoff`),
-     redis('GET',`fd:v05:sent:${s.id}:game:${gameId}:final`),
+     redis('GET',`fd:v05:sent:${s.deliveryId??s.id}:game:${gameId}:kickoff`),
+     redis('GET',`fd:v05:sent:${s.deliveryId??s.id}:game:${gameId}:final`),
      redis('GET',`fd:v05:delivery:${s.id}`),redis('GET',`fd:v06:device-report:${s.id}`),redis('LRANGE',`fd:v06:audit:${s.id}`,0,199),redis('LRANGE',`fd:v06:kickoff:${s.id}:${gameId}`,0,limit-1),redis('LRANGE',`fd:v083:game-delivery:${s.id}:${gameId}`,0,299)
     ]);
     devices.push({deviceAlias:s.id.slice(0,12),pushService:new URL(s.subscription.endpoint).hostname,
@@ -59,7 +59,7 @@ export async function POST(request:Request){
   const [rawAudit,rawCheck]=await Promise.all([redis('LRANGE',`fd:v06:audit:${d.id}`,0,199),redis('GET','fd:v05:last-check')]);
   const pulseDelivery=(rawAudit||[]).map((raw:string)=>JSON.parse(raw)).filter((entry:{eventId?:string})=>entry.eventId?.startsWith('pulse-news:')||entry.eventId?.startsWith('pulse-test:')).slice(0,8).map((entry:Record<string,unknown>)=>Object.fromEntries(['kind','eventId','at','outcome','status','stage','workerBuild','platform'].filter(key=>entry[key]!==undefined).map(key=>[key,entry[key]])));
   const check=rawCheck?JSON.parse(rawCheck):null;
-  console.info('Pulse device inspection',JSON.stringify({deviceAlias:d.id.slice(0,12),workerEvidence,subscriptionMatchesControl:report.subscriptionMatchesControl,subscriptionKeysMatch,workerScriptExpected:report.workerScriptExpected,permission:report.permission,standalone:report.standalone,pulseDelivery}));
+  console.info('Pulse device inspection',JSON.stringify({deviceAlias:d.id.slice(0,12),workerEvidence,pushSubscriptionPresent:report.pushSubscriptionPresent,platform:report.platform,subscriptionMatchesControl:report.subscriptionMatchesControl,subscriptionKeysMatch,workerScriptExpected:report.workerScriptExpected,permission:report.permission,standalone:report.standalone,pulseDelivery}));
   return json({ok:true,subscriptionKeysMatch,deviceAlias:d.id.slice(0,12),workerFollowCount:workerFollowing?.items.length||0,pulseDelivery,pulseCheck:check?{at:check.at,summary:check.pulseNews??null}:null});
  }catch{return json({error:'Could not save device report'},503);}
 }

@@ -1,4 +1,4 @@
-const WORKER_BUILD='pulse-evidence-20261130';
+const WORKER_BUILD='pulse-renewal-20261130';
 // Push only: never intercept or cache scores, rankings, API requests, or pages.
 function openAlertsDb() {
  return new Promise((resolve,reject)=>{
@@ -46,15 +46,15 @@ self.addEventListener('message',event=>{
  if(event.data?.type==='alert-diagnostics'){
   event.waitUntil((async()=>{let db;try{
    db=await openAlertsDb();const p=await new Promise((resolve,reject)=>{const tx=db.transaction('settings','readonly'),get=tx.objectStore('settings').get('preferences');get.onsuccess=()=>resolve(get.result);get.onerror=reject;});
-   event.ports[0]?.postMessage({workerBuild:WORKER_BUILD,settingsPresent:!!p,pulseSelected:!!event.data.probe&&selected(event.data.probe,p)});
-  }catch{event.ports[0]?.postMessage({workerBuild:WORKER_BUILD,settingsPresent:false,pulseSelected:false});}finally{db?.close();}})());return;
+   event.ports[0]?.postMessage({pulseNewsVersion:1,workerBuild:WORKER_BUILD,settingsPresent:!!p,pulseSelected:!!event.data.probe&&selected(event.data.probe,p)});
+  }catch{event.ports[0]?.postMessage({pulseNewsVersion:1,workerBuild:WORKER_BUILD,settingsPresent:false,pulseSelected:false});}finally{db?.close();}})());return;
  }
  if(event.data?.type!=='alert-preferences')return;
  event.waitUntil((async()=>{
   try{
    const db=await openAlertsDb();
    await new Promise((resolve,reject)=>{const tx=db.transaction('settings','readwrite');tx.objectStore('settings').put(event.data.preferences,'preferences');tx.oncomplete=resolve;tx.onabort=reject;});
-   db.close();event.ports[0]?.postMessage({ok:true});
+   db.close();event.ports[0]?.postMessage({ok:true,pulseNewsVersion:1});
   }catch{event.ports[0]?.postMessage({ok:false});}
  })());
 });

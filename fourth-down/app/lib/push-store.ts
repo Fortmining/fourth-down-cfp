@@ -4,7 +4,7 @@ import type { PushSubscription } from 'web-push';
 import { pulseTypes,followsType,extraGameTypes,normalizePreferences, type AlertPreferences, type AlertType } from './alerts';
 import type {KickoffAccess} from './kickoff-recovery';
 export const SUBS='fd:v05:subscriptions';
-export type SavedSubscription={id:string;tokenHash:string;subscription:PushSubscription;preferences:AlertPreferences;typeSince:Partial<Record<AlertType,number>>;updatedAt:number;kickoffAccess?:KickoffAccess;gameAccess?:Record<string,number>};
+export type SavedSubscription={id:string;deliveryId?:string;pulseNewsReady?:boolean;tokenHash:string;subscription:PushSubscription;preferences:AlertPreferences;typeSince:Partial<Record<AlertType,number>>;updatedAt:number;kickoffAccess?:KickoffAccess;gameAccess?:Record<string,number>};
 const onPreview = () => process.env.VERCEL_ENV === 'preview';
 const isolatedPreview = () => onPreview() && process.env.FOURTH_DOWN_PULSE_NEWS_PUSH === 'isolated-preview-v1';
 const storageUrl=()=>onPreview()?isolatedPreview()?process.env.PULSE_PREVIEW_REDIS_URL:undefined:process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;

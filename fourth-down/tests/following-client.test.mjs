@@ -17,7 +17,7 @@ function client({control=false,dirty=false,offline=false,workerOk=true,serverSta
   Notification:{permission:'granted',requestPermission(){throw Error('Unexpected permission prompt');}},
   MessageChannel:class{constructor(){this.port1={onmessage:null,close(){}};this.port2={reply:data=>this.port1.onmessage?.({data})};}},
   navigator:{userAgent:'iPhone',serviceWorker:{getRegistration:async()=>({
-   active:{postMessage:(message,ports)=>{workerPreferences.push(message.preferences);ports[0].reply({ok:workerOk});}},
+   active:{postMessage:(message,ports)=>{if(message.type==='alert-diagnostics'){ports[0].reply({workerBuild:'pulse-evidence-20261130',settingsPresent:true,pulseSelected:true});return;}workerPreferences.push(message.preferences);ports[0].reply({ok:workerOk});}},
    pushManager:{getSubscription:async()=>({toJSON:()=>({endpoint:'test-only'})})}
   })}},
   fetch:async(url,options)=>{requests.push({url,data:JSON.parse(options.body)});if(offline||(diagnosticsOffline&&url.includes('diagnostics')))throw Error('Offline');return {ok:url.includes('subscription')?serverStatus===200:true,status:url.includes('subscription')?serverStatus:200,json:async()=>({deviceAlias:'test-device',workerFollowCount:1})};}
@@ -43,7 +43,7 @@ test('pending favorite/ranking drafts are never submitted by a following-only pa
 test('device inspection recovers a completed follow from old worker storage without rewriting it or enabling push',async()=>{
  const db=new IDBFactory(),p=alerts.defaultAlertPreferences();p.following={enabled:true,items:[follow]};
  await new Promise((resolve,reject)=>{const r=db.open('fourth-down-alerts',2);r.onupgradeneeded=()=>r.result.createObjectStore('settings');r.onerror=reject;r.onsuccess=()=>{const tx=r.result.transaction('settings','readwrite');tx.objectStore('settings').put(p,'preferences');tx.oncomplete=()=>{r.result.close();resolve();};};});
- const c=client({control:true,indexedDB:db});const before=JSON.stringify(c.readPreferences());const result=await c.inspectThisDevice();assert.match(result,/Device report saved/);assert.equal(c.requests.length,1);assert.equal(c.requests[0].url,'/api/alerts/diagnostics');assert.equal(c.requests[0].data.workerFollowing.items[0].createdAt,follow.createdAt);assert.equal(c.requests[0].data.platform,'ios');assert.equal(c.workerPreferences.length,0);assert.equal(JSON.stringify(c.readPreferences()),before);
+ const c=client({control:true,indexedDB:db});const before=JSON.stringify(c.readPreferences());const result=await c.inspectThisDevice();assert.match(result,/Device test-device\. Pulse stages:/);assert.equal(c.requests.length,1);assert.equal(c.requests[0].url,'/api/alerts/diagnostics');assert.equal(c.requests[0].data.workerFollowing.items[0].createdAt,follow.createdAt);assert.equal(c.requests[0].data.platform,'ios');assert.equal(c.workerPreferences.length,0);assert.equal(JSON.stringify(c.readPreferences()),before);
 });
 test('offline follow synchronization retains original creation time and failure stage for later inspection',async()=>{
  const c=client({control:true,offline:true});await assert.rejects(c.saveFollowing([follow]));

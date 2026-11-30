@@ -86,7 +86,7 @@ export async function GET(request:Request) {
   // share a server-side claim per event/subscription, so overlapping scans dedupe.
   const pulseNews = await loadPulseNewsAlerts(feed,Date.now()).catch(async()=>{await schedulerAudit({kind:"pulse-news-cache-unavailable"});return [];});
   const newsEventIds = new Set(pulseNews.map(event=>event.id));
-  const newsSummary={candidates:pulseNews.length,sent:0,failed:0,deferred:0,filtered:0,rateLimited:0,duplicates:0};
+  const newsSummary={candidates:pulseNews.length,sent:0,failed:0,deferred:0,filtered:0,rateLimited:0,duplicates:0,awaitingWorker:0};
   events.push(...pulseNews);
   stage='deliver-events';let cursor='0';let scanned=0;
   do {
@@ -104,20 +104,22 @@ export async function GET(request:Request) {
      if(isNews && !selectedEvent(event,record.preferences)){newsSummary.filtered++;continue;}
      // Re-read immediately before delivery so settings/unsubscribe take effect.
      const current=await loadSubscription(record.id);if(!current)continue;
+     if(isNews&&!current.pulseNewsReady){newsSummary.awaitingWorker++;continue;}
      if(event.types.every(t=>t.startsWith('pulse'))&&!current.preferences.pulse?.enabled)continue;
+     const deliveryId=current.deliveryId??current.id;
      const eligibility=notificationEligibility(event,current);let types=eligibility.types;
      if(!types.length||!selectedEvent({...event,types},current.preferences)){if(isNews)newsSummary.filtered++;await deliveryAudit(current.id,{kind:'event-filtered',eventId:event.id,runId,favoriteTeamIds:current.preferences.favorites.filter(t=>event.teamIds.includes(t.id)).map(t=>t.id),eventObservedAt:event.observedAt,eligibility,settingsSavedAt:current.updatedAt,gameAlerts:current.preferences.gameAlerts,gameAccess:current.gameAccess,kickoffAccess:current.kickoffAccess,following:current.preferences.following,typeSince:current.typeSince});continue;}
      // Discovery budgets never suppress a separately opted-in favorite/follow alert.
      const national=nationalSelected({...event,types},current.preferences);
      const legacy=selectedEvent({...event,types}, {...current.preferences,pulse:undefined});
-     const pulseBudgetKey=`fd:v08:pulse-budget:${current.id}`;let pulseBudget:PulseBudget=[];
+     const pulseBudgetKey=`fd:v08:pulse-budget:${deliveryId}`;let pulseBudget:PulseBudget=[];
      if(national&&!legacy){
       try{const raw=await redis('GET',pulseBudgetKey);pulseBudget=raw?JSON.parse(raw):[];if(!current.preferences.pulse||!pulseBudgetAllows(types,/^game:(\d+):/.exec(event.id)?.[1],current.preferences.pulse,pulseBudget,Date.now())){await deliveryAudit(current.id,{kind:'pulse-rate-limited',runId,eventId:event.id});continue;}}
       catch{await deliveryAudit(current.id,{kind:'pulse-budget-unavailable',runId,eventId:event.id});continue;}
      }
      const optionalLive=types.some(t=>['halftime','close','upsetWatch','scoring'].includes(t));
-     const gameKey=/^game:(\d+):/.exec(event.id)?.[1];const recentKey=`fd:v07:last-live:${current.id}:${gameKey}`;
-     const budgetKey=`fd:v07:live-budget:${current.id}`;
+     const gameKey=/^game:(\d+):/.exec(event.id)?.[1];const recentKey=`fd:v07:last-live:${deliveryId}:${gameKey}`;
+     const budgetKey=`fd:v07:live-budget:${deliveryId}`;
      if(types.includes('scoring')&&gameKey&&deliveredGames.has(gameKey)){await deliveryAudit(current.id,{kind:'coalesced-with-game-alert',runId,eventId:event.id});continue;}
      if(optionalLive){
       const last=Number(await redis('GET',recentKey)||0),rawBudget=await redis('GET',budgetKey);const budget=(rawBudget?JSON.parse(rawBudget):[]) as number[];
@@ -125,10 +127,10 @@ export async function GET(request:Request) {
      }
      const effective=national&&!legacy&&event.pulseContent?{...event,...event.pulseContent}:event;
      const ttl=effective.expiresAt===undefined?300:Math.min(300,Math.floor((effective.expiresAt-Date.now())/1000));if(ttl<=0)continue;
-     const newsBudgetKey = `fd:pulse-news:v1:budget:${current.id}`;
+     const newsBudgetKey = `fd:pulse-news:v1:budget:${deliveryId}`;
      const newsBudget = isNews ? Number(await redis('GET',newsBudgetKey).catch(()=>Infinity)||0) : 0;
      if(isNews && newsBudget>=2){newsSummary.rateLimited++;continue;}
-     const claim=`fd:v05:sent:${record.id}:${event.id}`;
+     const claim=`fd:v05:sent:${deliveryId}:${event.id}`;
      if(!await redis('SET',claim,'claimed','NX','EX',isNews?14*86400:60*60*24*400)){if(isNews)newsSummary.duplicates++;await redis('INCR','fd:v05:duplicates-suppressed');await deliveryAudit(current.id,{kind:'duplicate-suppressed',runId,eventId:event.id});continue;}
      const urgency=types.includes('kickoff')?'high':'normal';
      let deliveryStage='receipt-storage';
@@ -142,7 +144,7 @@ export async function GET(request:Request) {
       const title=types.includes('pulseFinal')?'Confirmed Major Upset':types.includes('pulseUpset')?'Upset Watch':types.includes('pulseClose')?'Close Game Discovery':types.includes('pulseInteresting')?'Interesting Live Game':types.includes('confirmedUpset')?'Confirmed Upset · Final':types.includes('upsetWatch')?'Upset Watch':types.includes('close')?'Close game':types.includes('halftime')?'Halftime score':types.includes('scoring')?'Scoring update':types.includes('final')&&!types.includes('upset')?'Final score':event.title;
       const {cfpRanks: _,...personalized}=personalizeCfpEdition(effective,current.preferences);
       const payload={...personalized,title,types,receipt};
-      try{await recordNotification(current.id,payload);}catch{auditHealthy=false;await deliveryAudit(current.id,{kind:'history-unavailable',eventId:event.id,runId});}
+      try{await recordNotification(deliveryId,payload);}catch{auditHealthy=false;await deliveryAudit(current.id,{kind:'history-unavailable',eventId:event.id,runId});}
       await deliveryAudit(current.id,{kind:'provider-send-attempt',scoreboardSource:feed.sourceFetch?.scoreboard??null,eventId:event.id,runId,types,ttl,urgency,expiresAt:effective.expiresAt??null,favoriteTeamIds:current.preferences.favorites.filter(t=>event.teamIds.includes(t.id)).map(t=>t.id),myTeams:current.preferences.myTeams,favoriteChoices:current.preferences.gameAlerts?.favorites});
       const providerResponse=await webpush.sendNotification(current.subscription,JSON.stringify(payload),{TTL:ttl,urgency,timeout:5000});sent++;if(isNews)newsSummary.sent++;if(gameKey)deliveredGames.add(gameKey);deliveryStage='acceptance-storage';
       await deliveryAudit(current.id,{kind:'provider-accepted',status:providerResponse?.statusCode??null,runId,settingsSavedAt:current.updatedAt,eligibility,eventId:event.id,types,eventObservedAt:event.observedAt,following:current.preferences.following});
@@ -203,8 +205,8 @@ async function deliverBackgroundTests() {
    if(!await redis('SET',`fd:v05:sent:${id}:${job.eventId}`,'claimed','NX','EX',86400))continue;
    await redis('SET',`fd:v05:receipt:${tokenHash(job.receipt)}`,JSON.stringify({id,kind:job.event?'pulse-test':'background',eventId:job.eventId}),'EX',300);
    try{
-    await webpush.sendNotification(sub.subscription,JSON.stringify(job.event?{...job.event,receipt:job.receipt}:{id:job.eventId,test:true,types:[],teamIds:[],title:'Fourth Down · Background test',body:'The scheduled check sent this test. This is not a game or breaking-news alert.',url:'/#alerts',receipt:job.receipt}),{TTL:300,urgency:'normal',timeout:5000});sent++;
-    if(job.event)await appendDeliveryAudit(id,{kind:'provider-accepted',eventId:job.eventId,test:true});
+    const providerResponse=await webpush.sendNotification(sub.subscription,JSON.stringify(job.event?{...job.event,receipt:job.receipt}:{id:job.eventId,test:true,types:[],teamIds:[],title:'Fourth Down · Background test',body:'The scheduled check sent this test. This is not a game or breaking-news alert.',url:'/#alerts',receipt:job.receipt}),{TTL:300,urgency:'normal',timeout:5000});sent++;
+    if(job.event){await appendDeliveryAudit(id,{kind:'provider-accepted',eventId:job.eventId,test:true,status:providerResponse?.statusCode??null});console.info('Pulse test provider accepted',JSON.stringify({deviceAlias:id.slice(0,12),eventId:job.eventId,status:providerResponse?.statusCode??null}));}
    }catch(error){
     if([404,410].includes((error as {statusCode:number}).statusCode))await redis('HDEL',SUBS,id);
     // A failed device test must not interrupt real game/news processing.
