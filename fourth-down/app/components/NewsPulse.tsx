@@ -5,7 +5,7 @@ import {RefreshCw,SlidersHorizontal} from 'lucide-react';
 import {pulseTeams,pulseConferences} from '../lib/pulse-teams';
 import {readPreferences,CHANGED} from '../lib/following-client';
 import {visibleNews,readNewsPacket,newsStoryPath,pulseDiscovery,type NewsAudience,type NewsItem,type NewsPacket} from '../lib/news-pulse';
-import {newsCardLink,newsCardImage,newsPreviewImage} from '../lib/news-pulse-media';
+import {newsCardLink,newsCardImage,newsPreviewImage,newsDisplayText} from '../lib/news-pulse-media';
 import {defaultPulseFeed,pulseFeedTabs,readPulseFeedState,pulseFeedItems,pulseRelativeTime,type PulseFeedState} from '../lib/pulse-feed-view';
 import ArticleViewer from './ArticleViewer';
 import PublisherMark from './PublisherMark';
@@ -28,11 +28,11 @@ function useNewsPulse(){
 }
 function RowContent({item,image,now}:{item:NewsItem;image:string|null;now:number}){
  const [imageFailed,setImageFailed]=useState(false);
- return <><div className="pulseRowCopy"><div className="pulseRowMeta"><PublisherMark id={item.sourceId} name={item.sourceName}/><span>{item.sourceName}</span><span aria-hidden="true">·</span><time dateTime={item.publishedAt||undefined} title={item.publishedAt?new Date(item.publishedAt).toLocaleString():undefined}>{pulseRelativeTime(item.publishedAt||item.publishedDate||null,now)}</time></div><h3>{item.title}</h3>{item.state==='corrected'&&<small className="pulseCorrection">Updated by publisher</small>}{item.fixture&&<small className="pulseCorrection">Sample story</small>}</div><span className="pulseRowThumbnail">{image&&!imageFailed?<img src={image} alt="" width="76" height="76" loading="lazy" referrerPolicy="no-referrer" onError={()=>setImageFailed(true)}/>:<PublisherMark id={item.sourceId} name={item.sourceName} large/>}</span></>;
+ return <><div className="pulseRowCopy"><div className="pulseRowMeta"><PublisherMark id={item.sourceId} name={item.sourceName}/><span>{item.sourceName}</span><span aria-hidden="true">·</span><time dateTime={item.publishedAt||undefined} title={item.publishedAt?new Date(item.publishedAt).toLocaleString():undefined}>{pulseRelativeTime(item.publishedAt||item.publishedDate||null,now)}</time></div><h3>{newsDisplayText(item.title)}</h3>{item.state==='corrected'&&<small className="pulseCorrection">Updated by publisher</small>}{item.fixture&&<small className="pulseCorrection">Sample story</small>}</div><span className="pulseRowThumbnail">{image&&!imageFailed?<img src={image} alt="" width="76" height="76" loading="lazy" referrerPolicy="no-referrer" onError={()=>setImageFailed(true)}/>:<PublisherMark id={item.sourceId} name={item.sourceName} large/>}</span></>;
 }
 export function NewsCard({item,packet}:{item:NewsItem;packet:NewsPacket;reasons?:string[];featured?:boolean}){
  const source=packet.sources.find(s=>s.id===item.sourceId),link=source&&newsCardLink(item,source);if(!source||!link)return null;const image=newsCardImage(item,source),content=<RowContent key={image||'publisher'} item={item} image={image} now={Date.now()}/>;
- return <article className="pulseNewsRow" data-source={item.sourceId}>{item.fixture?<Link prefetch={false} className="pulsePreviewTrigger" href={newsStoryPath(item)}>{content}</Link>:item.privateReview?<a className="pulsePreviewTrigger" href={link.url} target="_blank" rel="noopener noreferrer">{content}</a>:<ArticleViewer url={link.url} title={item.title} publisher={item.sourceName} sourceId={item.sourceId} summary={item.summary} image={newsPreviewImage(item,source)} publishedAt={item.publishedAt} credit={item.credit} video={['video','highlight'].includes(item.kind)}>{content}</ArticleViewer>}</article>;
+ return <article className="pulseNewsRow" data-source={item.sourceId}>{item.fixture?<Link prefetch={false} className="pulsePreviewTrigger" href={newsStoryPath(item)}>{content}</Link>:item.privateReview?<a className="pulsePreviewTrigger" href={link.url} target="_blank" rel="noopener noreferrer">{content}</a>:<ArticleViewer url={link.url} title={newsDisplayText(item.title)} publisher={item.sourceName} sourceId={item.sourceId} summary={item.summary} image={newsPreviewImage(item,source)} publishedAt={item.publishedAt} credit={item.credit} video={['video','highlight'].includes(item.kind)}>{content}</ArticleViewer>}</article>;
 }
 export function NewsPulsePanel({teamId}:{teamId?:string}){
  const {packet,error,audience,retry}=useNewsPulse(),discovery=pulseDiscovery(packet?visibleNews(packet.items,Date.now()):[],audience,Date.now(),teamId),items=discovery.items.slice(0,3);
