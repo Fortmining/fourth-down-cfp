@@ -24,3 +24,9 @@ test('provider situation is distinct from replay start state',()=>{const raw={he
 test('last-play situation is explicitly qualified and final games have no live down',()=>{const p={...play,end:{team:{id:'57'},yardsToEndzone:69,down:2,distance:1}};const raw={header:{competitions:[{status:{type:{state:'in'}},competitors:[{team:{id:'57'}}]}]},drives:{current:{id:'d',plays:[p]}}};assert.deepEqual(normalizeGameCenter(raw).situation,{downDistance:'2nd & 1',possessionTeamId:'57',basis:'last-play'});raw.header.competitions[0].status.type.state='post';assert.equal(normalizeGameCenter(raw).situation,null);});
 test('null rows, numeric scores and unsupported possession are handled without invented data',()=>{const raw={header:{competitions:[{status:{type:{state:'in'}},competitors:[null,{team:{id:'57'},score:7}],situation:{possession:'999'}}]},boxscore:{teams:[null],players:[null]}};const c=normalizeGameCenter(raw);assert.equal(c.teams[0].score,'7');assert.equal(c.situation,null);assert.deepEqual(c.teamStats,[]);assert.deepEqual(c.playerStats,[]);});
 test('boolean scores, invalid distance and administrative first-down markers are withheld',()=>{const n=normalizeGameCenter({header:{competitions:[{competitors:[{team:{id:'57'},score:false}]}]}});assert.equal(n.teams[0].score,'—');assert.equal(normalizeFieldPlay({...play,start:{...play.start,distance:200}})!.firstDown,null);assert.equal(normalizeFieldPlay({...play,type:{text:'End of Game'}})!.firstDown,null);});
+
+test('game boxscores retain ESPN athlete IDs for portraits and duplicate-name profiles',()=>{
+ const raw={boxscore:{players:[{team:{id:'333'},statistics:[{name:'passing',athletes:[{athlete:{id:'123',displayName:'Same Name'},stats:['20']},{athlete:{id:'456',displayName:'Same Name'},stats:['10']}]}]}]}};
+ const players=normalizeGameCenter(raw).playerStats[0].groups[0].players;
+ assert.deepEqual(players.map(p=>p.espnId),['123','456']);
+});

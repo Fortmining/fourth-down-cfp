@@ -1,21 +1,14 @@
 'use client';
 
 import {useState} from 'react';
+import Artwork from './PlayerArtwork';
 import AccessibleDialog from './AccessibleDialog';
-import {playerArtwork,playerGroup,type PlayerStatEdition,type StatsPlayer} from '../lib/player-stats-view';
+import {playerGroup,type PlayerStatEdition,type StatsPlayer} from '../lib/player-stats-view';
 import styles from './PlayerStatsPanel.module.css';
 
 const groupNames=['Passing','Rushing','Receiving','Defense'];
 function date(value:string) {
  return new Date(value).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
-}
-
-function Artwork({player,logo}:{player:StatsPlayer;logo?:string}) {
- const [failed,setFailed]=useState<string[]>([]);
- const source=playerArtwork(player,logo).find(url=>!failed.includes(url));
- return <span className={styles.art} aria-hidden="true">{source?
-  <img src={source} alt="" width={48} height={48} loading="lazy" onError={()=>setFailed(previous=>[...previous,source])}/>:
-  player.name.split(/\s+/).slice(0,2).map(part=>part[0]).join('')}</span>;
 }
 
 export default function PlayerStatsPanel({edition,logo,refreshAt,stale,loading}:{

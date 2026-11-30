@@ -31,5 +31,5 @@ test('artwork uses cleared portraits, team art, then initials when no image rema
  const george=playerEdition('2633')!.players.find(player=>player.name==='George MacIntyre')!;
  assert.deepEqual(playerArtwork(george,'team.svg'),['team.svg']);
  assert.deepEqual(playerArtwork(george),[]);
- assert.deepEqual(playerArtwork({...george,portrait:'approved.png'},'team.svg'),['approved.png','team.svg']);
+ assert.deepEqual(playerArtwork({...george,espnId:'123456'},'team.svg'),['team.svg']);
 });
