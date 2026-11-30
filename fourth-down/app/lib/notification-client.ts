@@ -56,3 +56,18 @@ export async function persistFollow(follow:TemporaryFollow){
  if(enabled&&!p.following?.enabled)for(const f of items)f.alerts=Object.fromEntries(followAlertTypes.map(t=>[t,false])) as ReturnType<typeof followChoices>;
  p.following={enabled:p.following?.enabled===true||enabled,items:[...items,follow]};return persistNotifications(p,true);
 }
+
+// Upgrade previously opted-in devices on any app entry, without changing the
+// server subscription, prompting for permission, or rewriting saved preferences.
+let workerRefresh:Promise<void>|undefined;
+let lastWorkerRefresh=0;
+export function refreshExistingNotificationWorker():Promise<void>{
+ if(workerRefresh)return workerRefresh;
+ if(typeof navigator==='undefined'||!('serviceWorker' in navigator)||!readControl()||Date.now()-lastWorkerRefresh<15*60_000)return Promise.resolve();
+ lastWorkerRefresh=Date.now();
+ workerRefresh=(async()=>{
+  try{await (await navigator.serviceWorker.getRegistration('/'))?.update();
+  }catch{lastWorkerRefresh=0;}
+ })().finally(()=>{workerRefresh=undefined;});
+ return workerRefresh;
+}

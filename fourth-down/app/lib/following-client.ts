@@ -81,5 +81,6 @@ export async function inspectThisDevice(){
   platform:/iPhone|iPad|iPod/.test(navigator.userAgent)?'ios':/Macintosh/.test(navigator.userAgent)?'macos':'other',workerPresent:!!registration?.active
  })});
  const result=await response.json();if(!response.ok)throw Error(result.error||'Could not save device diagnostics.');
- return `Device report saved for ${result.deviceAlias}. Recovered ${result.workerFollowCount} stored worker follow(s). No settings changed and no notification was sent.`;
+ const pulse=result.pulseDelivery?.[0];const evidence=pulse?` Latest Pulse: ${pulse.kind}${pulse.outcome?' ('+pulse.outcome+')':''} at ${pulse.at}${pulse.workerBuild?' · '+pulse.workerBuild:''}.`:' No Pulse delivery evidence retained for this device.';
+ return `Device report saved for ${result.deviceAlias}.${evidence} Recovered ${result.workerFollowCount} stored worker follow(s). No settings changed and no notification was sent.`;
 }

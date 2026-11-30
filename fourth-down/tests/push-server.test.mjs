@@ -557,3 +557,24 @@ test('Preview dispatch requires its own authorization and scopes plain and scrip
  assert.equal(unconfigured.store.pushConfigured(),false);
  await assert.rejects(unconfigured.store.redis('GET','fd:v05:baseline'),/Storage unavailable/);
 });
+
+
+test('Pulse delivery probe uses the injury category through the scheduled sender and never verifies real news',async()=>{
+ const h=harness();await run(h);const p=alerts.defaultAlertPreferences();p.favorites=[{id:'2633',name:'Tennessee'}];const cap=await subscribe(h,p);
+ const response=await h.testDelivery.POST(request({id:cap.id,token:cap.token,mode:'pulse'}));assert.equal(response.status,200);assert.match((await response.json()).message,/Pulse test queued/);
+ await run(h);assert.equal(h.sent.length,0);
+ const queue=h.hashes.get('fd:v05:background-tests');const job=JSON.parse(queue.get(cap.id));job.dueAt=Date.now()-1;queue.set(cap.id,JSON.stringify(job));
+ await run(h);assert.equal(h.sent.length,1);const payload=h.sent[0].payload;assert.deepEqual(payload.types,['newsAvailability']);assert.deepEqual(payload.teamIds,['2633']);assert.equal(payload.test,undefined);assert.equal(payload.deliveryTest,true);assert.match(payload.body,/not an injury report/);
+ assert.equal((await h.receipt.POST(request({receipt:payload.receipt,outcome:'displayed',workerBuild:'pulse-delivery-20261130',platform:'ios'}))).status,200);
+ assert.ok(h.values.has(`fd:pulse-news:v1:test-display:${cap.id}`));assert.equal(h.hashes.get('fd:v05:verified-types')?.has('newsAvailability')??false,false);
+ await run(h);assert.equal(h.sent.length,1);
+});
+
+test('Pulse probe rejects disabled injury alerts and respects a category change before scheduled delivery',async()=>{
+ const h=harness();await run(h);const p=alerts.defaultAlertPreferences();p.favorites=[{id:'2633',name:'Tennessee'}];p.pulseNews.playerAvailability=false;const cap=await subscribe(h,p);
+ assert.equal((await h.testDelivery.POST(request({id:cap.id,token:cap.token,mode:'pulse'}))).status,400);
+ p.pulseNews.playerAvailability=true;await h.subscription.POST(request({action:'update',...cap,preferences:p}));
+ assert.equal((await h.testDelivery.POST(request({id:cap.id,token:cap.token,mode:'pulse'}))).status,200);
+ const queue=h.hashes.get('fd:v05:background-tests');const job=JSON.parse(queue.get(cap.id));job.dueAt=Date.now()-1;queue.set(cap.id,JSON.stringify(job));
+ p.pulseNews.playerAvailability=false;await h.subscription.POST(request({action:'update',...cap,preferences:p}));await run(h);assert.equal(h.sent.length,0);
+});

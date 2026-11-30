@@ -69,3 +69,12 @@ test('an official SEC report can alert on a sourced yardage leader without a pub
   assert.equal(pulseNewsEvents(packet([]),now,report('Available'),leaders).length,0);
   assert.equal(pulseNewsEvents(packet([]),now,report('Available'),leaders,out).length,1);
 });
+
+
+test('historical Brandon report qualified after ingestion, not before publication or after expiry',()=>{
+ const published='2026-11-30T16:19:17.000Z',ingested=Date.parse('2026-11-30T16:30:32.920Z');
+ const item={...article('yahoo-cfb','Tennessee QB Faizon Brandon out for season, CFP with knee injury'),publishedAt:published,updatedAt:published,observedAt:new Date(ingested).toISOString(),credit:'The Tennessean'};
+ const events=pulseNewsEvents(packet([item]),ingested);assert.equal(events.length,1);assert.deepEqual(events[0].teamIds,['2633']);assert.deepEqual(events[0].types,['newsAvailability']);assert.equal(events[0].observedAt,Date.parse(published));
+ assert.deepEqual(pulseNewsEvents(packet([item]),Date.parse(published)-1),[]);assert.deepEqual(pulseNewsEvents(packet([item]),Date.parse(published)+2*3600_000),[]);
+ assert.deepEqual(pulseNewsEvents(packet([{...item,state:'conflicted'}]),ingested),[]);
+});

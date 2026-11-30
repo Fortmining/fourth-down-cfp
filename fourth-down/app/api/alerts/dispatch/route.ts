@@ -86,6 +86,7 @@ export async function GET(request:Request) {
   // share a server-side claim per event/subscription, so overlapping scans dedupe.
   const pulseNews = await loadPulseNewsAlerts(feed,Date.now()).catch(async()=>{await schedulerAudit({kind:"pulse-news-cache-unavailable"});return [];});
   const newsEventIds = new Set(pulseNews.map(event=>event.id));
+  const newsSummary={candidates:pulseNews.length,sent:0,failed:0,deferred:0,filtered:0,rateLimited:0,duplicates:0};
   events.push(...pulseNews);
   stage='deliver-events';let cursor='0';let scanned=0;
   do {
@@ -98,12 +99,14 @@ export async function GET(request:Request) {
      if(!await appendKickoffAudit(record.id,observation.gameId,{kind:'kickoff-observed',runId,...context,...observation,recovery:recovery?.decisions[observation.gameId]??null}))auditHealthy=false;}
     for(const event of events){
      const isNews = newsEventIds.has(event.id);
-     if(isNews && (Date.now()-startedAt>45_000 || (event.expiresAt!<=Date.now() || !selectedEvent(event,record.preferences))))continue;
+     if(isNews && Date.now()-startedAt>45_000){newsSummary.deferred++;continue;}
+     if(isNews && event.expiresAt!<=Date.now())continue;
+     if(isNews && !selectedEvent(event,record.preferences)){newsSummary.filtered++;continue;}
      // Re-read immediately before delivery so settings/unsubscribe take effect.
      const current=await loadSubscription(record.id);if(!current)continue;
      if(event.types.every(t=>t.startsWith('pulse'))&&!current.preferences.pulse?.enabled)continue;
      const eligibility=notificationEligibility(event,current);let types=eligibility.types;
-     if(!types.length||!selectedEvent({...event,types},current.preferences)){await deliveryAudit(current.id,{kind:'event-filtered',eventId:event.id,runId,favoriteTeamIds:current.preferences.favorites.filter(t=>event.teamIds.includes(t.id)).map(t=>t.id),eventObservedAt:event.observedAt,eligibility,settingsSavedAt:current.updatedAt,gameAlerts:current.preferences.gameAlerts,gameAccess:current.gameAccess,kickoffAccess:current.kickoffAccess,following:current.preferences.following,typeSince:current.typeSince});continue;}
+     if(!types.length||!selectedEvent({...event,types},current.preferences)){if(isNews)newsSummary.filtered++;await deliveryAudit(current.id,{kind:'event-filtered',eventId:event.id,runId,favoriteTeamIds:current.preferences.favorites.filter(t=>event.teamIds.includes(t.id)).map(t=>t.id),eventObservedAt:event.observedAt,eligibility,settingsSavedAt:current.updatedAt,gameAlerts:current.preferences.gameAlerts,gameAccess:current.gameAccess,kickoffAccess:current.kickoffAccess,following:current.preferences.following,typeSince:current.typeSince});continue;}
      // Discovery budgets never suppress a separately opted-in favorite/follow alert.
      const national=nationalSelected({...event,types},current.preferences);
      const legacy=selectedEvent({...event,types}, {...current.preferences,pulse:undefined});
@@ -124,9 +127,9 @@ export async function GET(request:Request) {
      const ttl=effective.expiresAt===undefined?300:Math.min(300,Math.floor((effective.expiresAt-Date.now())/1000));if(ttl<=0)continue;
      const newsBudgetKey = `fd:pulse-news:v1:budget:${current.id}`;
      const newsBudget = isNews ? Number(await redis('GET',newsBudgetKey).catch(()=>Infinity)||0) : 0;
-     if(isNews && newsBudget>=2)continue;
+     if(isNews && newsBudget>=2){newsSummary.rateLimited++;continue;}
      const claim=`fd:v05:sent:${record.id}:${event.id}`;
-     if(!await redis('SET',claim,'claimed','NX','EX',isNews?14*86400:60*60*24*400)){await redis('INCR','fd:v05:duplicates-suppressed');await deliveryAudit(current.id,{kind:'duplicate-suppressed',runId,eventId:event.id});continue;}
+     if(!await redis('SET',claim,'claimed','NX','EX',isNews?14*86400:60*60*24*400)){if(isNews)newsSummary.duplicates++;await redis('INCR','fd:v05:duplicates-suppressed');await deliveryAudit(current.id,{kind:'duplicate-suppressed',runId,eventId:event.id});continue;}
      const urgency=types.includes('kickoff')?'high':'normal';
      let deliveryStage='receipt-storage';
      try {
@@ -141,11 +144,11 @@ export async function GET(request:Request) {
       const payload={...personalized,title,types,receipt};
       try{await recordNotification(current.id,payload);}catch{auditHealthy=false;await deliveryAudit(current.id,{kind:'history-unavailable',eventId:event.id,runId});}
       await deliveryAudit(current.id,{kind:'provider-send-attempt',scoreboardSource:feed.sourceFetch?.scoreboard??null,eventId:event.id,runId,types,ttl,urgency,expiresAt:effective.expiresAt??null,favoriteTeamIds:current.preferences.favorites.filter(t=>event.teamIds.includes(t.id)).map(t=>t.id),myTeams:current.preferences.myTeams,favoriteChoices:current.preferences.gameAlerts?.favorites});
-      const providerResponse=await webpush.sendNotification(current.subscription,JSON.stringify(payload),{TTL:ttl,urgency,timeout:5000});sent++;if(gameKey)deliveredGames.add(gameKey);deliveryStage='acceptance-storage';
+      const providerResponse=await webpush.sendNotification(current.subscription,JSON.stringify(payload),{TTL:ttl,urgency,timeout:5000});sent++;if(isNews)newsSummary.sent++;if(gameKey)deliveredGames.add(gameKey);deliveryStage='acceptance-storage';
       await deliveryAudit(current.id,{kind:'provider-accepted',status:providerResponse?.statusCode??null,runId,settingsSavedAt:current.updatedAt,eligibility,eventId:event.id,types,eventObservedAt:event.observedAt,following:current.preferences.following});
       for(const type of types)await redis('HSET','fd:v05:accepted-types',type,JSON.stringify({eventId:event.id,at:new Date().toISOString()}));
      }catch(error){
-      failed++;
+      failed++;if(isNews)newsSummary.failed++;
       const status=(error as {statusCode?:number}).statusCode;
       await deliveryAudit(current.id,{kind:'delivery-failed',stage:deliveryStage,runId,eventId:event.id,status:status??null});
       if(status===404||status===410){await redis('HDEL',SUBS,record.id);break;}
@@ -177,7 +180,7 @@ export async function GET(request:Request) {
   if(recordDetailedRun||!auditHealthy||failed||backgroundTests.sent||backgroundTests.failed)await schedulerAudit({kind:'run-completed',...context,sent,failed,events:events.length,scanned,durationMs:Date.now()-startedAt});
   let resumeSync:unknown;
   if(resumeCapture){try{const {publishReleasedResumes}=await import('../../../lib/playoff/resume-production');resumeSync=await publishReleasedResumes(resumeCapture.batch,previousRun?.resumeSync,startedAt);}catch{resumeSync={status:'failed',at:Date.now()};}}
-  await redis('SET','fd:v05:last-check',JSON.stringify({at:new Date().toISOString(),runId,sent,failed,backgroundTests,events:events.length,diagnosticsHealthy:auditHealthy,...(resumeCapture?{resumeSync}:{})}),'EX',86400);
+  await redis('SET','fd:v05:last-check',JSON.stringify({at:new Date().toISOString(),runId,sent,failed,pulseNews:newsSummary,backgroundTests,events:events.length,diagnosticsHealthy:auditHealthy,...(resumeCapture?{resumeSync}:{})}),'EX',86400);
   return json({sent,failed,backgroundTests,events:events.length,baseline:!previous},failed||backgroundTests.failed?502:200);
  }catch{await schedulerAudit({kind:'run-failed',stage,durationMs:Date.now()-startedAt});return json({error:'Background check did not complete. No unverified alerts were issued.'},503);}
  finally{if(locked)try{await redis('EVAL',"if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end",1,lock,owner);}catch{}}
@@ -196,15 +199,17 @@ async function deliverBackgroundTests() {
    if(!await redis('HDEL','fd:v05:background-tests',id))continue;
    if(job.expiresAt<now)continue;
    const sub=await loadSubscription(id);if(!sub||!hasAlerts(sub.preferences))continue;
+   if(job.event&&(!notificationEligibility(job.event,sub).types.length||!selectedEvent(job.event,sub.preferences)))continue;
    if(!await redis('SET',`fd:v05:sent:${id}:${job.eventId}`,'claimed','NX','EX',86400))continue;
-   await redis('SET',`fd:v05:receipt:${tokenHash(job.receipt)}`,JSON.stringify({id,kind:'background'}),'EX',300);
+   await redis('SET',`fd:v05:receipt:${tokenHash(job.receipt)}`,JSON.stringify({id,kind:job.event?'pulse-test':'background',eventId:job.eventId}),'EX',300);
    try{
-    await webpush.sendNotification(sub.subscription,JSON.stringify({id:job.eventId,test:true,types:[],teamIds:[],title:'Fourth Down · Background test',body:'The scheduled check sent this test. This is not a game or breaking-news alert.',url:'/#alerts',receipt:job.receipt}),{TTL:300,urgency:'normal',timeout:5000});sent++;
+    await webpush.sendNotification(sub.subscription,JSON.stringify(job.event?{...job.event,receipt:job.receipt}:{id:job.eventId,test:true,types:[],teamIds:[],title:'Fourth Down · Background test',body:'The scheduled check sent this test. This is not a game or breaking-news alert.',url:'/#alerts',receipt:job.receipt}),{TTL:300,urgency:'normal',timeout:5000});sent++;
+    if(job.event)await appendDeliveryAudit(id,{kind:'provider-accepted',eventId:job.eventId,test:true});
    }catch(error){
     if([404,410].includes((error as {statusCode:number}).statusCode))await redis('HDEL',SUBS,id);
     // A failed device test must not interrupt real game/news processing.
     // Do not retry an ambiguous response and risk duplicate tests.
-    failed++;
+    failed++;if(job.event)await appendDeliveryAudit(id,{kind:'delivery-failed',eventId:job.eventId,test:true,status:(error as {statusCode?:number}).statusCode??null});
    }
   }
  }while(cursor!=='0');
