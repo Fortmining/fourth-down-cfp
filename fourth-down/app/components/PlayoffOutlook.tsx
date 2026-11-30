@@ -1,4 +1,5 @@
 "use client";
+import BracketLab from "./BracketLab";
 import AdvancedPlayoffForecast from "./AdvancedPlayoffForecast";
 import BracketPredictor,{type PlayoffSettings} from "./BracketPredictor";
 import {cleanBracketPicks} from "../lib/bracket-predictor";
@@ -45,6 +46,9 @@ export default function PlayoffOutlook({catalog,choices,teamId,poll,excluded,res
  },[seedSignature]);
  const path=rankingAssumptionPath(poll,conferences,assumptions,teamId);
  return <section className="outlookReview" aria-label="Playoff predictor">
+ <BracketLab projection={baseline.teams} scenario={field.teams} teamId={teamId} teams={catalog.teams}
+  scenarioTeams={catalog.teams.map(team=>({...team,after:recordChanges.find(row=>row.id===team.id)?.after}))}
+  scenarioLabel={`What-If · ${choices.length} game picks · ${catalog.at.slice(0,10)} snapshot`} asOf={catalog.at}/>
  <p className="eyebrow">WHAT IF · MODELED OUTLOOK</p>
  <h2>CFP Bracket Predictor</h2>
  <p>Starting order: {poll?.name??'rankings unavailable'}{poll?.date?' · '+poll.date.slice(0,10):''}. Official polls stay unchanged. Your picks below affect only this hypothetical scenario. Selections save on this device.</p>
