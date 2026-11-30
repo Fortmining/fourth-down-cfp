@@ -71,7 +71,8 @@ function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[],source
  const testDelivery=load('app/api/alerts/test/route.ts',sender);
  const receipt=load('app/api/alerts/receipt/route.ts');
  const verification=load('app/api/alerts/verification/route.ts');
- return {afterTasks,inbox,verification,news,setFeedError(value){feedError=value;},setAuditError(value){auditError=value;},setSendError(error){sendError=error;},testDelivery,receipt,store,subscription,config,dispatcher,values,hashes,lists,sent,commands,setFeed(next){feed=next;},command};
+ const diagnostics=load('app/api/alerts/diagnostics/route.ts',{'../../../lib/kickoff-diagnostics':kickoffDiagnostics});
+ return {diagnostics,afterTasks,inbox,verification,news,setFeedError(value){feedError=value;},setAuditError(value){auditError=value;},setSendError(error){sendError=error;},testDelivery,receipt,store,subscription,config,dispatcher,values,hashes,lists,sent,commands,setFeed(next){feed=next;},command};
 }
 const request=(data,origin='https://fourth-down-cfp.vercel.app')=>new Request('https://fourth-down-cfp.vercel.app/api/alerts/subscription',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify(data)});
 const endpoint={endpoint:'https://fcm.googleapis.com/fcm/send/test',keys:{p256dh:'B'.repeat(87),auth:'A'.repeat(22)}};
@@ -577,4 +578,13 @@ test('Pulse probe rejects disabled injury alerts and respects a category change 
  assert.equal((await h.testDelivery.POST(request({id:cap.id,token:cap.token,mode:'pulse'}))).status,200);
  const queue=h.hashes.get('fd:v05:background-tests');const job=JSON.parse(queue.get(cap.id));job.dueAt=Date.now()-1;queue.set(cap.id,JSON.stringify(job));
  p.pulseNews.playerAvailability=false;await h.subscription.POST(request({action:'update',...cap,preferences:p}));await run(h);assert.equal(h.sent.length,0);
+});
+
+
+test('device Pulse inspection requires its capability and excludes other devices and subscription secrets',async()=>{
+ const h=harness();await run(h);const p=alerts.defaultAlertPreferences(),cap=await subscribe(h,p),other=await subscribe(h,p,'other');
+ h.command(['LPUSH',`fd:v06:audit:${cap.id}`,JSON.stringify({kind:'browser-displayed',eventId:'pulse-test:own',at:new Date().toISOString(),outcome:'displayed',workerBuild:'pulse-evidence-20261130'})]);
+ h.command(['LPUSH',`fd:v06:audit:${other.id}`,JSON.stringify({kind:'browser-displayed',eventId:'pulse-test:other-secret',at:new Date().toISOString()})]);
+ assert.equal((await h.diagnostics.POST(request({id:cap.id,token:'f'.repeat(64)}))).status,403);
+ const response=await h.diagnostics.POST(request({id:cap.id,token:cap.token,workerEvidence:{workerBuild:'pulse-evidence-20261130',settingsPresent:true,pulseSelected:true},permission:'granted',platform:'ios',subscriptionMatchesControl:true}));assert.equal(response.status,200);const result=await response.json();assert.equal(result.pulseDelivery[0].eventId,'pulse-test:own');const text=JSON.stringify(result);for(const secret of [cap.token,other.id,'other-secret','fcm.googleapis.com','p256dh'])assert.equal(text.includes(secret),false);
 });

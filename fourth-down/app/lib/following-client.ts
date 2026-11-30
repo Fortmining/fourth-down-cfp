@@ -73,14 +73,22 @@ export async function inspectThisDevice(){
   if(subscription&&typeof crypto!=='undefined'&&crypto.subtle){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(subscription.endpoint));subscriptionMatchesControl=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')===control.id;}
   if(registration?.active?.scriptURL){const script=new URL(registration.active.scriptURL);workerScriptExpected=script.origin===location.origin&&script.pathname==='/alerts-sw.js';}
  }catch{}
+ const local=readPreferences();
+ const workerEvidence=await new Promise<Record<string,unknown>>(resolve=>{
+  if(!registration?.active){resolve({workerBuild:null});return;}
+  const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve({workerBuild:null});},3000);
+  channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data||{});};
+  registration.active.postMessage({type:'alert-diagnostics',probe:{id:'pulse-test:inspection',types:['newsAvailability'],teamIds:local.favorites.slice(0,1).map(t=>t.id),observedAt:Date.now()}},[channel.port2]);
+ });
  const response=await fetch('/api/alerts/diagnostics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-  ...control,pushSubscriptionPresent,subscriptionMatchesControl,workerScriptExpected,workerPending:localStorage.getItem('fourth-down-worker-pending')==='true',syncHistory:readSyncHistory(),clientNow:Date.now(),workerFollowing,localFollowing:readPreferences().following,
+  ...control,workerEvidence,pushSubscriptionPresent,subscriptionMatchesControl,workerScriptExpected,workerPending:localStorage.getItem('fourth-down-worker-pending')==='true',syncHistory:readSyncHistory(),clientNow:Date.now(),workerFollowing,localFollowing:readPreferences().following,
   pendingSettings:localStorage.getItem('fourth-down-alert-settings-pending-v1')==='true',followingPending:localStorage.getItem('fourth-down-following-pending')==='true',
   permission:typeof Notification==='undefined'?'unsupported':Notification.permission,
   standalone:window.matchMedia('(display-mode: standalone)').matches||(navigator as Navigator&{standalone?:boolean}).standalone===true,
   platform:/iPhone|iPad|iPod/.test(navigator.userAgent)?'ios':/Macintosh/.test(navigator.userAgent)?'macos':'other',workerPresent:!!registration?.active
  })});
  const result=await response.json();if(!response.ok)throw Error(result.error||'Could not save device diagnostics.');
- const pulse=result.pulseDelivery?.[0];const evidence=pulse?` Latest Pulse: ${pulse.kind}${pulse.outcome?' ('+pulse.outcome+')':''} at ${pulse.at}${pulse.workerBuild?' · '+pulse.workerBuild:''}.`:' No Pulse delivery evidence retained for this device.';
- return `Device report saved for ${result.deviceAlias}.${evidence} Recovered ${result.workerFollowCount} stored worker follow(s). No settings changed and no notification was sent.`;
+ const stages=(result.pulseDelivery||[]).map((e:{kind:string;outcome?:string;at:string})=>`${e.outcome||e.kind} at ${e.at}`).join('; ')||'No retained Pulse events';
+ return `Device ${result.deviceAlias}. Pulse stages: ${stages}. Worker: ${workerEvidence.workerBuild||'no diagnostic reply'}; injury selection: ${workerEvidence.pulseSelected===true?'yes':workerEvidence.pulseSelected===false?'no':'unknown'}. Subscription matches this app: ${subscriptionMatchesControl===true?'yes':subscriptionMatchesControl===false?'no':'unknown'}; worker path: ${workerScriptExpected===true?'expected':workerScriptExpected===false?'unexpected':'unknown'}. Permission: ${typeof Notification==='undefined'?'unsupported':Notification.permission}. No test sent.`;
+
 }

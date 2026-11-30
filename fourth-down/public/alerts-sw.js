@@ -1,3 +1,4 @@
+const WORKER_BUILD='pulse-evidence-20261130';
 // Push only: never intercept or cache scores, rankings, API requests, or pages.
 function openAlertsDb() {
  return new Promise((resolve,reject)=>{
@@ -42,6 +43,12 @@ function selectionScope(message,p) {
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('message',event=>{
+ if(event.data?.type==='alert-diagnostics'){
+  event.waitUntil((async()=>{let db;try{
+   db=await openAlertsDb();const p=await new Promise((resolve,reject)=>{const tx=db.transaction('settings','readonly'),get=tx.objectStore('settings').get('preferences');get.onsuccess=()=>resolve(get.result);get.onerror=reject;});
+   event.ports[0]?.postMessage({workerBuild:WORKER_BUILD,settingsPresent:!!p,pulseSelected:!!event.data.probe&&selected(event.data.probe,p)});
+  }catch{event.ports[0]?.postMessage({workerBuild:WORKER_BUILD,settingsPresent:false,pulseSelected:false});}finally{db?.close();}})());return;
+ }
  if(event.data?.type!=='alert-preferences')return;
  event.waitUntil((async()=>{
   try{
@@ -55,7 +62,7 @@ self.addEventListener('message',event=>{
 // alongside local checks; terminal outcomes are reported after display/suppression.
 async function reportOutcome(message,outcome,receivedAt,scope) {
  if(!/^[a-f0-9]{64}$/.test(message.receipt||''))return;
- try{await fetch(outcome==='displayed'?'/api/alerts/receipt':'/api/alerts/receipt-status',{method:'POST',headers:{'Content-Type':'application/json'},...(typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(2500)}:{}),body:JSON.stringify({receipt:message.receipt,outcome,receivedAt,scope,workerVersion:'0.8.6',workerBuild:'pulse-delivery-20261130',platform:typeof navigator==='undefined'?'unknown':/iPhone|iPad|iPod/.test(navigator.userAgent)?'ios':/Macintosh/.test(navigator.userAgent)?'macos':'other',openClients:await self.clients.matchAll({type:'window',includeUncontrolled:true}).then(t=>Math.min(t.length,1000)).catch(()=>null)})});}catch{}
+ try{await fetch(outcome==='displayed'?'/api/alerts/receipt':'/api/alerts/receipt-status',{method:'POST',headers:{'Content-Type':'application/json'},...(typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(2500)}:{}),body:JSON.stringify({receipt:message.receipt,outcome,receivedAt,scope,workerVersion:'0.8.6',workerBuild:WORKER_BUILD,platform:typeof navigator==='undefined'?'unknown':/iPhone|iPad|iPod/.test(navigator.userAgent)?'ios':/Macintosh/.test(navigator.userAgent)?'macos':'other',openClients:await self.clients.matchAll({type:'window',includeUncontrolled:true}).then(t=>Math.min(t.length,1000)).catch(()=>null)})});}catch{}
 }
 self.addEventListener('push',event=>{
  if(!event.data)return;
