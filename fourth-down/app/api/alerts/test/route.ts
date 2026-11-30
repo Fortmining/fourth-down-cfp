@@ -18,6 +18,7 @@ export async function POST(request:Request) {
   if(!sub||!sameToken(token,sub.tokenHash))return json({error:'Not authorized'},403);
   if(!hasAlerts(sub.preferences))return json({error:'Select and save alert settings first'},400);
   if(mode==='background'||mode==='pulse'){const heartbeat=await redis('GET','fd:v05:heartbeat');if(!heartbeat||Date.now()-Number(heartbeat)>360_000)return json({error:'Scheduled checks are unavailable. Try again later.'},503);}
+  if(mode==='pulse'&&!sub.pulseNewsReady)return json({error:'The news worker has not confirmed readiness. Reopen the current installed app and retry.'},409);
   if(mode==='pulse'&&(!sub.preferences.favorites.length||!pulseNewsEnabled('newsAvailability',sub.preferences.pulseNews)))return json({error:'Save a favorite team and enable Injuries and player availability first.'},400);
   if(!await redis('SET',`fd:v05:test-rate:${id}`,'1','NX','EX',60))return json({error:'Wait a minute before another test'},429);
   const receipt=randomBytes(32).toString('hex');const eventId=`${mode==='pulse'?'pulse-test':'test'}:${randomBytes(16).toString('hex')}`;

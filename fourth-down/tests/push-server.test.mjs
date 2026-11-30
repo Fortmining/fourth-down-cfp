@@ -36,6 +36,8 @@ function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[],source
   if(op==='INCR'){const next=Number(values.get(key)||0)+1;values.set(key,next);return next;}
   if(op==='EXPIRE')return 1;
   if(op==='EVAL'){
+   if(args[1].includes('-- repair-subscription')){const h=hashes.get(args[3]),oldId=args[4],newId=args[5];if(h?.get(oldId)!==args[6])return 0;if(oldId!==newId&&h.has(newId))return -1;h.set(newId,args[7]);if(oldId!==newId)h.delete(oldId);return 1;}
+
    if(args[1].includes("redis.call('INCR'"))return command(['INCR',args[3]]);
    if(args[1].includes("redis.call('LPUSH'")){if(auditError)throw Error('Isolated audit failure');const k=args[3],limit=Number(args[5]);const list=(lists.get(k)||[]).slice(0,limit-1);list.unshift(args[4]);lists.set(k,list);return 1;}
    if(args[1].includes("redis.call('hget'")){const h=hashes.get(args[3]);if(h?.get(args[4])!==args[5])return 0;h.set(args[4],args[6]);return 1;}
@@ -132,7 +134,7 @@ test('test delivery requires subscription capability; only a single-use worker r
 async function subscribe(h,preferences,suffix='test',existing=true) {
  const cap=await (await h.subscription.POST(request({action:'create',subscription:{...endpoint,endpoint:endpoint.endpoint+suffix},preferences}))).json();
  // These routing fixtures model an already opted-in device. Late saves are tested separately.
- if(existing){const record=JSON.parse(h.hashes.get(h.store.SUBS).get(cap.id));const earlier=Date.now()-86400000;record.kickoffAccess.favorites=Object.fromEntries(preferences.favorites.map(t=>[t.id,earlier]));record.kickoffAccess.follows=Object.fromEntries((preferences.following?.items||[]).map(f=>[f.kind+':'+f.id,earlier]));record.kickoffAccess.followTypes=Object.fromEntries(Object.keys(record.kickoffAccess.followTypes||{}).map(k=>[k,earlier]));record.kickoffAccess.favoriteEnabledAt=earlier;record.kickoffAccess.followingEnabledAt=earlier;h.hashes.get(h.store.SUBS).set(cap.id,JSON.stringify(record));}
+ if(existing){const record=JSON.parse(h.hashes.get(h.store.SUBS).get(cap.id));record.pulseNewsReady=true;const earlier=Date.now()-86400000;record.kickoffAccess.favorites=Object.fromEntries(preferences.favorites.map(t=>[t.id,earlier]));record.kickoffAccess.follows=Object.fromEntries((preferences.following?.items||[]).map(f=>[f.kind+':'+f.id,earlier]));record.kickoffAccess.followTypes=Object.fromEntries(Object.keys(record.kickoffAccess.followTypes||{}).map(k=>[k,earlier]));record.kickoffAccess.favoriteEnabledAt=earlier;record.kickoffAccess.followingEnabledAt=earlier;h.hashes.get(h.store.SUBS).set(cap.id,JSON.stringify(record));}
  return cap;
 }
 const snapshot=(games=[],polls=[],offset=-1000)=>({season:2026,updatedAt:new Date(Date.now()+offset).toISOString(),games,polls});
@@ -593,4 +595,35 @@ test('device Pulse inspection requires its capability and excludes other devices
 test('device inspection compares encryption material without returning it and distinguishes missing evidence',async()=>{
  const h=harness();await run(h);const cap=await subscribe(h,alerts.defaultAlertPreferences());
  for(const [hash,expected]of [['0'.repeat(64),false],[undefined,null]]){const response=await h.diagnostics.POST(request({id:cap.id,token:cap.token,subscriptionKeysHash:hash}));assert.equal(response.status,200);assert.equal((await response.json()).subscriptionKeysMatch,expected);}
+});
+
+test('device transport renewal preserves choices, activation, game access, duplicate claims, budgets and inbox identity',async()=>{
+ const events=[],h=harness({pulseNewsEvents:events});await run(h);const p=alerts.defaultAlertPreferences();p.favorites=[{id:'2633',name:'Tennessee'}];p.myTeams={enabled:true,kickoff:true,final:true};p.following={enabled:true,items:[{kind:'team',id:'1',name:'One',duration:'24h',createdAt:Date.now()-1000,expiresAt:Date.now()+86390000}]};
+ const cap=await subscribe(h,p),before=JSON.parse(JSON.stringify(await h.store.loadSubscription(cap.id))),renewalToken='e'.repeat(64),nextEndpoint={...endpoint,endpoint:endpoint.endpoint+'renewed'};
+ const repaired=await h.subscription.POST(request({action:'repair',id:cap.id,token:cap.token,renewalToken,subscription:nextEndpoint}));assert.equal(repaired.status,200);const next=await repaired.json(),after=JSON.parse(JSON.stringify(await h.store.loadSubscription(next.id)));
+ assert.equal(before.preferences.following.items.length,1);for(const key of ['preferences','typeSince','kickoffAccess','gameAccess','updatedAt'])assert.deepEqual(after[key],before[key],key+' preserved');assert.equal(after.deliveryId,cap.id);assert.equal(await h.store.loadSubscription(cap.id),null);
+ assert.equal((await h.subscription.POST(request({action:'verify',id:next.id,token:next.token}))).status,200);assert.equal((await h.subscription.POST(request({action:'verify',id:cap.id,token:cap.token}))).status,404);
+ events.push({id:'pulse-news:already-sent',types:['newsAvailability'],teamIds:['2633'],title:'Existing event',body:'Already sent',url:'/pulse',observedAt:Date.now()+1,expiresAt:Date.now()+3600000});h.values.set(`fd:v05:sent:${cap.id}:pulse-news:already-sent`,'claimed');await run(h);assert.equal(h.sent.length,0);
+ await h.subscription.POST(request({action:'update',id:next.id,token:next.token,preferences:p}));assert.equal((await h.store.loadSubscription(next.id)).deliveryId,cap.id);
+ h.values.set(`fd:pulse-news:v1:budget:${cap.id}`,2);events.push({...events[0],id:'pulse-news:new-after-renewal'});await run(h);assert.equal(h.sent.length,0,'news budget survives renewal');
+ h.setFeed(snapshot([match('pre')],[],-1000));await run(h);h.setFeed(snapshot([match('post')],[],1));await run(h);assert.equal(h.sent.length,1,'a game final still reaches the renewed transport');assert.ok(h.values.has(`fd:v05:sent:${cap.id}:game:123:final`));
+ const inbox=await (await h.inbox.POST(request({id:next.id,token:next.token,action:'list'}))).json();assert.equal(inbox.entries[0].id,'game:123:final');
+});
+
+test('renewal cannot overwrite another device, accept invalid transport or use someone else’s capability',async()=>{
+ const h=harness();await run(h);const cap=await subscribe(h,alerts.defaultAlertPreferences()),other=await subscribe(h,alerts.defaultAlertPreferences(),'other'),existing=JSON.parse(JSON.stringify(await h.store.loadSubscription(other.id))),target=existing.subscription;
+ assert.equal((await h.subscription.POST(request({action:'repair',id:cap.id,token:'f'.repeat(64),renewalToken:'e'.repeat(64),subscription:target}))).status,403);
+ assert.equal((await h.subscription.POST(request({action:'repair',id:cap.id,token:cap.token,renewalToken:'e'.repeat(64),subscription:target}))).status,409);assert.deepEqual(JSON.parse(JSON.stringify(await h.store.loadSubscription(other.id))),existing);assert.ok(await h.store.loadSubscription(cap.id));
+ assert.equal((await h.subscription.POST(request({action:'repair',id:cap.id,token:cap.token,renewalToken:'e'.repeat(64),subscription:{...target,endpoint:'https://localhost/push'}}))).status,400);
+});
+
+test('news waits for a capable worker acknowledgement while existing game finals remain eligible',async()=>{
+ const events=[],h=harness({pulseNewsEvents:events});await run(h);const p=alerts.defaultAlertPreferences();p.favorites=[{id:'1',name:'One'}];p.myTeams={enabled:true,kickoff:true,final:true};const cap=await subscribe(h,p);
+ const legacy=JSON.parse(h.hashes.get(h.store.SUBS).get(cap.id));delete legacy.pulseNewsReady;h.hashes.get(h.store.SUBS).set(cap.id,JSON.stringify(legacy));
+ h.setFeed(snapshot([match('pre')],[],-1000));await run(h);events.push({id:'pulse-news:ready-gate',types:['newsAvailability'],teamIds:['1'],title:'Reported injury',body:'Source report',url:'/pulse',observedAt:Date.now()+1,expiresAt:Date.now()+3600000});
+ h.setFeed(snapshot([match('post')],[],1));await run(h);assert.deepEqual(h.sent.map(s=>s.payload.id),['game:123:final']);assert.equal(h.values.has(`fd:v05:sent:${cap.id}:pulse-news:ready-gate`),false);
+ assert.equal((await h.subscription.POST(request({action:'worker-ready',id:cap.id,token:cap.token,pulseNewsVersion:2}))).status,400);
+ assert.equal((await h.subscription.POST(request({action:'worker-ready',id:cap.id,token:cap.token,pulseNewsVersion:1}))).status,200);
+ const ready=JSON.parse(JSON.stringify(await h.store.loadSubscription(cap.id)));assert.equal(ready.pulseNewsReady,true);assert.deepEqual(ready.preferences,legacy.preferences);assert.deepEqual(ready.typeSince,legacy.typeSince);
+ await run(h);assert.deepEqual(h.sent.map(s=>s.payload.id),['game:123:final','pulse-news:ready-gate']);
 });

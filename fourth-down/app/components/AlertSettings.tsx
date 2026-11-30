@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {pulseNewsDefaults,pulseNewsLabels,pulseNewsSetting,pulseNewsTypes} from '../lib/pulse-news-preferences';
 import { defaultGameAlerts,defaultAlertPreferences,hasAlerts,normalizePreferences,type AlertPreferences } from '../lib/alerts';
-import {DRAFT,persistNotifications,writeWorker} from '../lib/notification-client';
+import {DRAFT,RENEWAL,renewThisDevice,persistNotifications,writeWorker} from '../lib/notification-client';
 import PulsePreferences from './PulsePreferences';
 import UnsavedGuard from './UnsavedGuard';
 import {CHANGED,inspectThisDevice} from '../lib/following-client';
@@ -25,10 +25,11 @@ export default function AlertSettings({teams}:Props) {
  const [permission,setPermission]=useState<NotificationPermission>('default');
  const [desktop,setDesktop]=useState(false);
  const [browserSubscribed,setBrowserSubscribed]=useState<boolean|null>(null);
+ const [renewalPending,setRenewalPending]=useState(false);
  const [dirty,setDirty]=useState(false);const working=useRef(false);const followingEdited=useRef(false);
  useEffect(()=>{
   const initial=normalizePreferences(read(DRAFT,read(PREFS,null)));setPreferences(initial);followingEdited.current=localStorage.getItem('fourth-down-follow-master-draft')==='true';
-  setControl(read(CONTROL,null));
+  setControl(read(CONTROL,null));setRenewalPending(!!localStorage.getItem(RENEWAL));
   if(localStorage.getItem('fourth-down-worker-pending')==='true')setStatus('Server settings are saved. Save Changes again to refresh this device’s delivery controls.');
   if(read<Control|null>(CONTROL,null)&&'serviceWorker' in navigator)void navigator.serviceWorker.getRegistration('/').then(reg=>reg?.update()).catch(()=>{});
   try{setDirty(localStorage.getItem(DRAFT)!==null||localStorage.getItem('fourth-down-alert-settings-pending-v1')==='true');}catch{}
@@ -79,6 +80,12 @@ export default function AlertSettings({teams}:Props) {
   try{await writeWorker(normalizePreferences(read(PREFS,null)));const r=await fetch('/api/alerts/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...control,mode})});const result=await r.json();setStatus(result.message||result.error||'Test could not be confirmed.');}
   catch{setStatus('Test delivery could not be confirmed.');}finally{working.current=false;setBusy(false);}
  }
+ async function renewDevice(){
+  if(working.current)return;working.current=true;setBusy(true);setStatus('Renewing this device while keeping your choices…');
+  try{setStatus(await renewThisDevice());setControl(read(CONTROL,null));setPreferences(normalizePreferences(read(PREFS,null)));}
+  catch(error){setStatus(error instanceof Error?error.message:'Renewal was not confirmed. Your choices are kept.');}
+  finally{setRenewalPending(!!localStorage.getItem(RENEWAL));setBrowserSubscribed(await navigator.serviceWorker.getRegistration('/').then(reg=>reg?.pushManager.getSubscription()).then(Boolean).catch(()=>false));working.current=false;setBusy(false);}
+ }
  async function unsubscribe() {
   if(working.current)return;working.current=true;setBusy(true);setStatus('');
   try{
@@ -107,7 +114,7 @@ export default function AlertSettings({teams}:Props) {
    <h3 id="desktop-push-heading">Desktop notifications</h3>
    <p role="status" aria-live="polite">Permission: <b>{ready?permissionLabel:'Checking…'}</b> · {active&&browserSubscribed===true?'Subscribed in this browser':active?'Saved controls · browser subscription needs attention':'Not subscribed in this browser'}</p>
    <div className="alertActions"><button disabled={!ready||busy||!supported||permission==='denied'||!storageOk||!config?.available||(active&&browserSubscribed===true)} onClick={enableDesktop}>Enable Desktop Notifications</button>{active&&<button disabled={busy||dirty||permission!=='granted'||browserSubscribed!==true} onClick={()=>testDelivery()}>Send Test Notification</button>}</div>
-   {active&&browserSubscribed===false&&<p>Browser delivery is unavailable. Disable notifications for this browser below, then enable again. Other devices keep their subscriptions.</p>}
+   {active&&browserSubscribed===false&&<p>This browser’s saved subscription needs renewal. Use Renew this device below to keep your choices.</p>}
    {permission==='denied'&&<p>Permission is blocked. Allow Fourth Down notifications in this browser’s site settings, then return here. We will not repeat the permission prompt.</p>}
    {!supported&&<p>This browser does not expose Web Push here. Use an up-to-date supported browser on HTTPS; private browsing or managed policies may restrict notifications.</p>}
    <details><summary>Browser &amp; background delivery help</summary><p>No installation required. Choose alerts below; Enable Desktop Notifications saves those choices for this browser. Each device and browser has its own subscription and preferences; enabling or disabling this browser does not change your iPhone.</p><p>Chrome, Edge and Firefox support standard Web Push where enabled. Safari requires compatible macOS and Safari versions (Safari 16.1+ on macOS Ventura or later). Browser capability checks determine availability.</p><p>Closing this tab can still allow delivery. Fully quitting the browser, sleeping the computer, private browsing, enterprise policies, Focus / Do Not Disturb, battery settings and OS notification permissions may delay or block it. Firefox normally needs to remain running. Check macOS System Settings → Notifications or Windows Settings → System → Notifications as well as this browser’s site permissions.</p><p>A successful test submission means the push provider accepted it, not that the computer displayed it. Use Inspect this device below for worker and display acknowledgments; only you can confirm seeing the OS notification.</p></details>
@@ -152,12 +159,13 @@ export default function AlertSettings({teams}:Props) {
   <details className="alertPolicy"><summary>Game alert rules & repeat limits</summary><p>Close game: margin of eight points or less in the final five minutes of Q4, or overtime. Upset Watch: in that same late window, an AP top-10 team leads by eight or less, is tied, or trails an unranked team or one at least ten places lower. Confirmed Upset requires a verified final and winner.</p><p>AP rankings are frozen for each game from the published pregame or first-quarter edition. Missing AP data means no new upset alerts; Coaches and CFP are not substituted. Halftime requires ESPN’s halftime state and scores. Scoring updates may combine multiple scores between checks and are limited to one per game every ten minutes.</p><p>Close game and Upset Watch share one alert per regulation/overtime phase and a five-minute game cooldown. At most six optional live alerts per device in a rolling 15-minute window. Kickoff, finals and ranking publications keep their own event identities. All new types stay off until selected and saved.</p></details>
   <details className="notificationSection"><summary>Device & delivery<span className="settingDisclosure" aria-hidden="true"/></summary><div className="alertDelivery">
    <p className="permissionStatus">Notification permission: <b>{ready?permissionLabel:'Checking…'}</b></p>
-   <b>{!ready?'Checking this device…':active&&browserSubscribed===false?'Saved subscription needs renewal. Unsubscribe, then enable again.':active?dirty?'Settings changed · save to update delivery':'Subscribed on this device':'No active subscription on this device'}</b>
+   <b>{!ready?'Checking this device…':active&&browserSubscribed===false?'Saved subscription needs renewal. Your choices are kept.':active?dirty?'Settings changed · save to update delivery':'Subscribed on this device':'No active subscription on this device'}</b>
    {ready&&!supported&&<p>This browser cannot enable push here. On iPhone, open the installed Home Screen app first.</p>}
    {ready&&config&&!config.available&&<p>{active?'Background checks are temporarily unavailable. Your subscription is saved, but delivery cannot currently be confirmed.':'Background delivery is being set up. Your choices are saved; alerts are not active yet.'}</p>}
    {!storageOk&&<p role="alert">Browser storage is blocked. Persistent settings and alert controls require storage.</p>}
    {permission==='denied'&&<p>Notifications are blocked in browser or device settings. No permission prompts will be repeated automatically.</p>}
-   <div className="alertActions">{active&&!desktop&&<button disabled={busy||dirty||permission!=='granted'} onClick={()=>testDelivery()}>Send test notification</button>}{active&&<button disabled={busy||dirty||permission!=='granted'} onClick={()=>testDelivery('background')}>Send background test</button>}{active&&<button disabled={busy||dirty||permission!=='granted'||!preferences.favorites.length||preferences.pulseNews?.playerAvailability===false} onClick={()=>testDelivery('pulse')}>Test Pulse injury alert</button>}<button disabled={!ready||busy} onClick={unsubscribe}>{desktop?'Disable notifications for this browser':'Unsubscribe from all alerts'}</button></div>
+   {(active&&(browserSubscribed===false||renewalPending))&&<div className="alertActions"><button disabled={busy||dirty||permission!=='granted'||!storageOk} onClick={renewDevice}>Renew this device &amp; test Pulse</button></div>}
+   <div className="alertActions">{active&&!desktop&&<button disabled={busy||dirty||permission!=='granted'||browserSubscribed!==true} onClick={()=>testDelivery()}>Send test notification</button>}{active&&<button disabled={busy||dirty||permission!=='granted'||browserSubscribed!==true} onClick={()=>testDelivery('background')}>Send background test</button>}{active&&<button disabled={busy||dirty||permission!=='granted'||browserSubscribed!==true||!preferences.favorites.length||preferences.pulseNews?.playerAvailability===false} onClick={()=>testDelivery('pulse')}>Test Pulse injury alert</button>}<button disabled={!ready||busy} onClick={unsubscribe}>{desktop?'Disable notifications for this browser':'Unsubscribe from all alerts'}</button></div>
    {active&&<p>To turn off one category or alert type, uncheck it and save alert settings. Disabling stops alerts only for this browser or device and keeps your favorites.</p>}
    {!hasAlerts(preferences)&&ready&&<p>Select a category and at least one alert type. My Teams also needs a favorite team.</p>}
    <div className="alertActions"><button disabled={!ready||busy} onClick={inspectDevice} aria-describedby="device-inspection-status">Inspect this device</button></div><p id="device-inspection-status" role="status" aria-live="polite" aria-atomic="true">{inspectionStatus}</p><p className="alertHint">Read saved follow timestamps and delivery diagnostics from this browser or installed app. This does not change settings, request permission, or send a test.</p><details className="alertPolicy"><summary>Delivery & privacy</summary><p>Push may be delayed by your browser, device, or the feed. A single event matching both categories produces one notification. Clearing browser data removes these local controls; you can always revoke notifications in device settings.</p></details>
