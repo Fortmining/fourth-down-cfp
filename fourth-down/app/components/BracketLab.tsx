@@ -1,6 +1,7 @@
 'use client';
 
 import {useState} from 'react';
+import BracketLabResults from './BracketLabResults';
 import AccessibleDialog from './AccessibleDialog';
 import ConnectedBracket, {type BracketTeam} from './ConnectedBracket';
 import {cleanBracketPicks,type BracketPicks} from '../lib/bracket-predictor';
@@ -66,9 +67,8 @@ export default function BracketLab({projection,scenario,teamId,teams,scenarioTea
       </div>
       <p>Seeds 1–4 receive byes. Seeds 5–8 host the first round. Eligibility is assumed where verification is pending.</p>
       <ConnectedBracket teams={seeded} picks={draft.picks} onPick={picks=>setDraft({...draft,picks})} custom/>
-      <details className={styles.results}><summary>Simulation results and Championship Odds</summary>
-        <p>Phase 2 will add simulation results and a sortable Championship Odds leaderboard after model validation.</p>
-      </details>
+      <BracketLabResults key={slots.join(',')} seeds={slots} teamId={teamId}
+        names={Object.fromEntries(eligible.map(team=>[team.id,team.name]))}/>
     </>}
     {slot!==null&&<AccessibleDialog label={`Choose team for seed ${slot+1}`} onClose={()=>setSlot(null)}>
       <h3>Seed {slot+1}</h3>

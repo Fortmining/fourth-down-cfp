@@ -11,3 +11,11 @@
 .options button { text-align: left; }
 .results { margin-top: .75rem; }
 @media(min-width: 750px) { .seeds { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+.compare { display: grid; gap: .5rem; margin-block: .65rem; }
+.compare section { border: 1px solid var(--border); border-radius: .7rem; padding: .6rem; min-width: 0; }
+.compare h4,.compare p { margin: 0 0 .4rem; }
+.results select,.results input { min-height: 44px; max-width: 100%; }
+.results details { margin-block: .65rem; }
+.table { overflow-x: auto; max-width: 100%; }
+.table th,.table td { padding: .4rem; text-align: left; }
+@media(min-width: 700px) { .compare { grid-template-columns: repeat(2,minmax(0,1fr)); } }
