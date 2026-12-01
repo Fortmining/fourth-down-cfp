@@ -22,9 +22,8 @@ export async function probePrivateOddsCache(){
  if(result!==nonce)throw Error('Private cache probe did not round-trip');
  return {cacheProbe:'passed',operations:['write','read','delete'],providerCalled:false};
 }
-export const oddsVerificationDates=['2026-11-26','2026-11-27','2026-11-28'] as const;
 const budgetScope=scope+':three-day-et-v2';
-/** Preserve the existing three-date quota namespace and counters. One date attempt per UTC
+/** Preserve the existing quota namespace and counters. One date attempt per UTC
  * day, at most three/day and ten/month; 5,000-point reservation per attempt. No resets.
  * Auto-capture only on an authenticated pregame cache miss/stale read or daily cron.
  * Each price retains its own capture time: refresh never extends older prices past 24h.
@@ -51,7 +50,8 @@ export function oddsRefreshDue(date:string,observedAt:string,now=Date.now()){
  return now>=morning&&now-Date.parse(observedAt)>=6*3600000;
 }
 export async function privateOddsSnapshot(date:string,provider:OddsProvider=therundownProvider,cachedOnly=false){
- if(!oddsVerificationDates.some(d=>d===date))throw Error('Date is outside the authorized November 26–28 Eastern verification window');
+ const dateAt=Date.parse(date+'T00:00:00Z');
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(dateAt)||new Date(dateAt).toISOString().slice(0,10)!==date)throw Error('Invalid game date');
  const key=budgetScope+':'+provider.id+':'+date,cached=await oddsRedis('GET',key);
  const priorStored=cached?retainedSnapshot(JSON.parse(cached) as OddsSnapshot):null;
  let previous=priorStored;

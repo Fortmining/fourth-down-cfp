@@ -32,7 +32,7 @@
   "crons": [
     {
       "path": "/api/private/odds/capture",
-      "schedule": "0 14 27,28 11 *"
+      "schedule": "0 14 * * 5,6"
     }
   ]
 }

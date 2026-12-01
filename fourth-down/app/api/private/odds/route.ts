@@ -25,6 +25,7 @@ export async function GET(request:Request){
  // Live/final games only read real captures. Never request historical or in-play prices.
  const snapshot=await privateOddsSnapshot(date,undefined,game.status!=='pre'||Date.parse(game.date)<=Date.now());
  const match=matchOddsEvent(game,snapshot.events||[],Date.now(),true);
+ if(!snapshot.cached)console.info('Odds capture result',{date,quotes:snapshot.quotes.length,providerEvents:snapshot.events?.length||0,rawPriceRows:snapshot.diagnostics?.rawPriceRows??null,match:match.status});
  return respond({provider:snapshot.provider,observedAt:snapshot.observedAt,delaySeconds:snapshot.delaySeconds,quotes:match.event?snapshot.quotes.filter(q=>q.eventId===match.event!.id):[],expiresAt:snapshot.expiresAt});
- }catch{return NextResponse.json({error:'Pregame odds are unavailable for this game. Previously captured prices may have expired.'},{status:503,headers});}
+ }catch(error){const reason=error instanceof Error&&/^(Odds provider unavailable \(HTTP \d{3}\)|Provider datapoint quota exhausted|Provider rate limit.*|Odds are temporarily unavailable\. The daily capture allowance is protected\.|Provider omitted usage accounting; capture stopped|Odds capture is temporarily unavailable)$/.test(error.message)?error.message:'source or cache unavailable';console.warn('Odds request unavailable',reason);return NextResponse.json({error:'Pregame odds are unavailable for this game. Previously captured prices may have expired.'},{status:503,headers});}
 }
