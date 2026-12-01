@@ -32,7 +32,7 @@ test('only future NCAAF main pregame prices from permitted books survive; missin
  const {privateOddsSnapshot}=await import('../app/lib/private-odds-cache.ts');const before=globalThis.fetch,env={...process.env},stored=new Map();let calls=0;
  process.env.ODDS_PILOT_REDIS_URL='https://test.upstash.io';process.env.ODDS_PILOT_REDIS_TOKEN='synthetic';
  globalThis.fetch=async(_url,init)=>{const c=JSON.parse(String(init?.body));if(c[0]==='GET')return Response.json({result:stored.get(c[1])||null});if(c[1].includes("redis.call('INCRBY',KEYS[1],ARGV[1])"))stored.set(c[4],c[8]);return Response.json({result:1});};
- const quote={eventId:'future',eventName:'Upcoming game',startsAt:'2026-12-05T01:00:00Z',market:'moneyline',participant:'Home',participantId:'1',line:null,book:'DraftKings',american:'-110',updatedAt:new Date().toISOString()};
+ const quote={eventId:'future',eventName:'Upcoming game',startsAt:'2026-12-05T01:00:00Z',market:'moneyline' as const,participant:'Home',participantId:'1',line:null,book:'DraftKings',american:'-110',updatedAt:new Date().toISOString()};
  const provider={id:'fixture',fetchPregame:async()=>{calls++;return {provider:'fixture',observedAt:new Date().toISOString(),delaySeconds:300,datapoints:20,remaining:19000,quotes:[quote]};}};
  try{const first=await privateOddsSnapshot('2026-12-04',provider);assert.equal(first.cached,false);assert.equal(first.quotes[0].american,'-110');const second=await privateOddsSnapshot('2026-12-04',provider);assert.equal(second.cached,true);assert.deepEqual(second.quotes,first.quotes);assert.equal(calls,1);assert.equal(stored.size,1);}finally{globalThis.fetch=before;process.env=env;}
  });
