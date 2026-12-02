@@ -81,6 +81,7 @@ export async function GET(request:Request) {
   for(const event of (previousRun?.retryEvents||[]).slice(0,50)) {
    if(event.expiresAt>observedAt){merged.set(event.id,{...(merged.get(event.id)||event),retryCount:event.retryCount,retryAt:event.retryAt} as RetryAlert);if(event.retryAt>observedAt)retryEvents.push(event);}
   }
+  const pulseNews = await loadPulseNewsAlerts(feed,Date.now()).catch(async()=>{await schedulerAudit({kind:"pulse-news-cache-unavailable"});return [];});
   const pendingPushes:PendingPush[]=[];
   const deliveryHealth:{deviceAlias:string;eventId:string;status:string}[]=[];
   for(const pending of ((previousRun?.pendingPushes||[]) as PendingPush[]).slice(-50)) {
@@ -89,6 +90,19 @@ export async function GET(request:Request) {
    const outcome=await redis('GET',pending.key);
    const status=receiptHealth(outcome);
    if(status==='complete'||status==='suppressed')continue;
+   const retry=pending.event??pulseNews.find(event=>event.id===pending.eventId) as RetryAlert|undefined;
+   if(status==='worker-failed'&&retry&&retry.expiresAt!>observedAt&&(retry.retryCount??0)<2){
+    const current=await loadSubscription(pending.id);
+    if(current){
+     const deliveryId=current.deliveryId??current.id;
+     await redis('DEL',`fd:v05:sent:${deliveryId}:${pending.eventId}`);
+     if(pending.eventId.startsWith('pulse-news:'))await redis('EVAL',"local count=tonumber(redis.call('GET',KEYS[1]) or '0'); if count>0 then return redis.call('DECR',KEYS[1]) end; return 0",1,`fd:pulse-news:v1:budget:${deliveryId}`);
+     const next={...retry,retryCount:(retry.retryCount??0)+1};merged.set(next.id,next);
+     await schedulerAudit({kind:'worker-retry-scheduled',deviceAlias:pending.id.slice(0,12),eventId:pending.eventId,status});
+     continue;
+    }
+   }
+   if((status==='receipt-missing'||status==='display-unconfirmed')&&observedAt-pending.at<600000){pendingPushes.push({...pending,checkAt:pending.at+600000});continue;}
    const issue={deviceAlias:pending.id.slice(0,12),eventId:pending.eventId,status};
    deliveryHealth.push(issue);
    if(!pending.reported){console.error('Notification delivery needs attention',JSON.stringify(issue));await schedulerAudit({kind:'delivery-health-alert',...issue});}
@@ -105,7 +119,6 @@ export async function GET(request:Request) {
   let sent=0,failed=0;
   // Bounded scan; monitor multiple invocations for larger audiences. All keys
   // share a server-side claim per event/subscription, so overlapping scans dedupe.
-  const pulseNews = await loadPulseNewsAlerts(feed,Date.now()).catch(async()=>{await schedulerAudit({kind:"pulse-news-cache-unavailable"});return [];});
   const newsSummary={candidates:pulseNews.length,sent:0,failed:0,deferred:0,filtered:0,rateLimited:0,duplicates:0,awaitingWorker:0};
   for(const event of pulseNews)if(!events.some(existing=>existing.id===event.id))events.push(event);
   // One bounded migration per running pipeline. A real, capability-authenticated
@@ -187,7 +200,7 @@ export async function GET(request:Request) {
       try{await recordNotification(deliveryId,payload);}catch{auditHealthy=false;await deliveryAudit(current.id,{kind:'history-unavailable',eventId:event.id,runId});}
       await deliveryAudit(current.id,{kind:'provider-send-attempt',scoreboardSource:feed.sourceFetch?.scoreboard??null,eventId:event.id,runId,types,ttl,urgency,expiresAt:effective.expiresAt??null,favoriteTeamIds:current.preferences.favorites.filter(t=>event.teamIds.includes(t.id)).map(t=>t.id),myTeams:current.preferences.myTeams,favoriteChoices:current.preferences.gameAlerts?.favorites});
       const providerResponse=await webpush.sendNotification(current.subscription,JSON.stringify(payload),{TTL:ttl,urgency,timeout:5000});sent++;if(isNews)newsSummary.sent++;if(gameKey)deliveredGames.add(gameKey);deliveryStage='acceptance-storage';
-      pendingPushes.push({id:current.id,eventId:event.id,key:outcomeKey,at:Date.now(),checkAt:Date.now()+600000,expiresAt:Date.now()+Math.max(ttl*1000,3600000)});
+      pendingPushes.push({id:current.id,eventId:event.id,key:outcomeKey,at:Date.now(),checkAt:Date.now()+60000,expiresAt:Date.now()+Math.max(ttl*1000,3600000),event:{...effective,types,expiresAt:effective.expiresAt??Date.now()+ttl*1000}});
       await deliveryAudit(current.id,{kind:'provider-accepted',status:providerResponse?.statusCode??null,runId,settingsSavedAt:current.updatedAt,eligibility,eventId:event.id,types,eventObservedAt:event.observedAt,following:current.preferences.following});
       for(const type of types)await redis('HSET','fd:v05:accepted-types',type,JSON.stringify({eventId:event.id,at:new Date().toISOString()}));
      }catch(error){

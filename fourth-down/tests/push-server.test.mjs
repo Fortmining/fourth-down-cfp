@@ -39,6 +39,7 @@ function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[],source
   if(op==='EVAL'){
    if(args[1].includes('-- repair-subscription')){const h=hashes.get(args[3]),oldId=args[4],newId=args[5];if(h?.get(oldId)!==args[6])return 0;if(oldId!==newId&&h.has(newId))return -1;h.set(newId,args[7]);if(oldId!==newId)h.delete(oldId);return 1;}
 
+   if(args[1].includes("redis.call('DECR'")){const value=Math.max(0,Number(values.get(args[3])||0)-1);values.set(args[3],String(value));return value;}
    if(args[1].includes("redis.call('INCR'"))return command(['INCR',args[3]]);
    if(args[1].includes("redis.call('LPUSH'")){if(auditError)throw Error('Isolated audit failure');const k=args[3],limit=Number(args[5]);const list=(lists.get(k)||[]).slice(0,limit-1);list.unshift(args[4]);lists.set(k,list);return 1;}
    if(args[1].includes("redis.call('hget'")){const h=hashes.get(args[3]);if(h?.get(args[4])!==args[5])return 0;h.set(args[4],args[6]);return 1;}
@@ -645,7 +646,7 @@ test('receipt gap becomes a persistent operational alert and clears on terminal 
  const h=harness();h.setFeed(snapshot([match('in')],[],-60000));await run(h);
  const p=alerts.defaultAlertPreferences();p.favorites=[{id:'1',name:'One'}];p.myTeams={enabled:true,kickoff:false,final:true};await subscribe(h,p,'gap');h.setFeed(snapshot([match('post')],[],10));await run(h);
  let check=JSON.parse(h.values.get('fd:v05:last-check'));assert.equal(check.pendingPushes.length,1);
- check.pendingPushes[0].checkAt=Date.now()-1;h.values.set('fd:v05:last-check',JSON.stringify(check));await run(h);
+ check.pendingPushes[0].checkAt=Date.now()-1;check.pendingPushes[0].at=Date.now()-600001;h.values.set('fd:v05:last-check',JSON.stringify(check));await run(h);
  check=JSON.parse(h.values.get('fd:v05:last-check'));assert.equal(check.deliveryHealth[0].status,'receipt-missing');assert.equal(h.sent.length,1);
  await run(h);assert.equal(JSON.parse(h.values.get('fd:v05:last-check')).deliveryHealth.length,1);
  const key=check.pendingPushes[0].key;
@@ -709,4 +710,15 @@ test('real historical Pulse display proof restores only its device readiness and
  const after=JSON.parse(h.hashes.get(h.store.SUBS).get(proven.id));assert.equal(after.pulseNewsReady,true);delete after.pulseNewsReady;delete before.pulseNewsReady;assert.deepEqual(after,before);
  assert.equal(JSON.parse(h.hashes.get(h.store.SUBS).get(unknown.id)).pulseNewsReady,false);assert.equal(h.sent.length,1);assert.ok(h.sent[0].s.endpoint.endsWith('proven-worker'));
  const request=new Request('https://fourth-down-cfp.vercel.app/api/alerts/health',{headers:{authorization:'Bearer test-secret'}});h.values.set('fd:pulse-news:v1:health',JSON.stringify({at:new Date().toISOString(),status:'ok'}));assert.equal((await h.health.GET(request)).status,503);
+});
+
+
+test('an explicit worker storage failure safely redelivers once, refunds only its news reservation, and keeps unknown outcomes claimed',async()=>{
+ const events=[],h=harness({pulseNewsEvents:events});await run(h);const p=alerts.defaultAlertPreferences();p.favorites=[{id:'2633',name:'Tennessee'}];const cap=await subscribe(h,p,'storage-retry');
+ const now=Date.now();events.push({id:'pulse-news:worker-storage',types:['newsTeam'],teamIds:['2633'],title:'Real reported change',body:'Trusted report',url:'/pulse',observedAt:now,expiresAt:now+7200000});await run(h);assert.equal(h.sent.length,1);
+ await h.receipt.POST(request({receipt:h.sent[0].payload.receipt,outcome:'storage-failed'}));
+ const budget='fd:pulse-news:v1:budget:'+cap.id;h.values.set(budget,'2');
+ let check=JSON.parse(h.values.get('fd:v05:last-check'));check.pendingPushes[0].checkAt=Date.now()-1;h.values.set('fd:v05:last-check',JSON.stringify(check));await run(h);
+ assert.equal(h.sent.length,2);assert.equal(Number(h.values.get(budget)),2);await h.receipt.POST(request({receipt:h.sent[1].payload.receipt,outcome:'displayed'}));
+ check=JSON.parse(h.values.get('fd:v05:last-check'));check.pendingPushes[0].checkAt=Date.now()-1;h.values.set('fd:v05:last-check',JSON.stringify(check));await run(h);assert.equal(h.sent.length,2);assert.equal(JSON.parse(h.values.get('fd:v05:last-check')).pendingPushes.length,0);
 });

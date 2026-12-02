@@ -14,9 +14,10 @@ export function safePushRetry(stage: string, status?: number) {
  return stage === 'receipt-storage' || stage === 'provider-send' && (status === 429 || !!status && status >= 500 && status <= 599);
 }
 
-export type PendingPush = {id:string;eventId:string;key:string;at:number;checkAt:number;expiresAt:number;reported?:boolean;status?:string};
+export type PendingPush = {id:string;eventId:string;key:string;at:number;checkAt:number;expiresAt:number;reported?:boolean;status?:string;event?:RetryAlert};
 export function receiptHealth(outcome: string | null) {
- if (outcome === 'displayed' || outcome === 'duplicate') return 'complete';
+ if (outcome === 'displayed') return 'complete';
+ if (outcome === 'duplicate') return 'duplicate-unconfirmed';
  if (outcome === 'not-selected' || outcome === 'expired') return 'suppressed';
  return outcome === 'received' ? 'display-unconfirmed' : outcome === 'display-failed' || outcome === 'storage-failed' ? 'worker-failed' : 'receipt-missing';
 }

@@ -1,4 +1,4 @@
-const WORKER_BUILD='push-reliability-20261201';
+const WORKER_BUILD='push-storage-retry-20261201';
 // Push only: never intercept or cache scores, rankings, API requests, or pages.
 function openAlertsDb() {
  return new Promise((resolve,reject)=>{
@@ -64,6 +64,25 @@ async function reportOutcome(message,outcome,receivedAt,scope) {
  if(!/^[a-f0-9]{64}$/.test(message.receipt||''))return;
  try{await fetch(outcome==='displayed'?'/api/alerts/receipt':'/api/alerts/receipt-status',{method:'POST',headers:{'Content-Type':'application/json'},...(typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(2500)}:{}),body:JSON.stringify({receipt:message.receipt,outcome,receivedAt,scope,workerVersion:'0.8.6',workerBuild:WORKER_BUILD,platform:typeof navigator==='undefined'?'unknown':/iPhone|iPad|iPod/.test(navigator.userAgent)?'ios':/Macintosh/.test(navigator.userAgent)?'macos':'other',openClients:await self.clients.matchAll({type:'window',includeUncontrolled:true}).then(t=>Math.min(t.length,1000)).catch(()=>null)})});}catch{}
 }
+let claimQueue=Promise.resolve();
+function claimSeen(message) {
+ const job=claimQueue.then(async()=>{
+  for(let attempt=0;attempt<2;attempt++){
+   let db;
+   try{
+    db=await openAlertsDb();
+    const claimed=await new Promise((resolve,reject)=>{
+     const tx=db.transaction('seen','readwrite'),store=tx.objectStore('seen'),get=store.get(message.id);let fresh=false;
+     get.onsuccess=()=>{if(!get.result||(/^pulse-news:/.test(message.id)&&Date.now()-get.result>=14*86400000)){store.put(Date.now(),message.id);fresh=true;}};
+     tx.oncomplete=()=>resolve(fresh);tx.onabort=()=>reject(tx.error||Error('Claim aborted'));tx.onerror=()=>{};
+    });
+    return claimed;
+   }catch{}finally{db?.close();}
+  }
+  return null;
+ });
+ claimQueue=job.then(()=>{},()=>{});return job;
+}
 self.addEventListener('push',event=>{
  if(!event.data)return;
  event.waitUntil((async()=>{
@@ -77,11 +96,12 @@ self.addEventListener('push',event=>{
   catch{db?.close();await report('storage-failed');return;}
   const scope=selectionScope(message,preferences);
   if(!selected(message,preferences)){db.close();await report('not-selected',scope);return;}
-  // Atomic IDB claims survive worker restarts and duplicate provider pushes.
-  let fresh;
-  try{fresh=await new Promise(resolve=>{const tx=db.transaction('seen','readwrite');const store=tx.objectStore('seen');const get=store.get(message.id);let claimed=false;get.onsuccess=()=>{if(!get.result||(/^pulse-news:/.test(message.id)&&Date.now()-get.result>=14*86400000)){store.put(Date.now(),message.id);claimed=true;}};tx.oncomplete=()=>resolve(claimed);tx.onabort=()=>resolve(null);});}
-  catch{db.close();await report('storage-failed',scope);return;}
-  db.close();if(fresh===null){await report('storage-failed',scope);return;}if(!fresh){await report('duplicate',scope);return;}
+  db.close();
+  // Serial atomic write claims avoid competing background IDB transactions on
+  // iOS. A rejected/aborted transaction is rolled back and can be retried once.
+  const fresh=await claimSeen(message);
+  if(fresh===null){await report('storage-failed',scope);return;}
+  if(!fresh){await report('duplicate',scope);return;}
   try{await self.registration.showNotification(message.title,{body:message.body,icon:'/icons/icon-192.png',badge:'/icons/icon-192.png',tag:message.id,data:{url:message.url},actions:[{action:'settings',title:'Alert settings'}]});}
   catch{
    // A rejected display is safe to retry. Keep successful and ambiguous displays
