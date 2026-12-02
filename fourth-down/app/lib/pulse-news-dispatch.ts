@@ -7,16 +7,19 @@ import {hasSecAvailability,readSecAvailability,type OfficialAvailability} from '
 import {redis} from './push-store';
 
 const KEY = 'fd:pulse-news:v1:';
+// A changed classifier must run once after rollout even if the previous build
+// still owns its refresh timer. The events and delivery identities stay shared.
+const CHECK_KEY = KEY+'check:coaching-v2';
 type SecSnapshot = {rows: OfficialAvailability[]; previous: OfficialAvailability[]; leaders: string[]};
 
 export async function loadPulseNewsAlerts(feed: AlertFeed, now: number): Promise<AlertEvent[]> {
   if (process.env.VERCEL_ENV !== 'production' && process.env.FOURTH_DOWN_PULSE_NEWS_PUSH !== 'isolated-preview-v1') return [];
   const cached = await redis('GET',KEY+'events');
-  if (await redis('SET',KEY+'check','1','NX','EX',900)) {
+  if (await redis('SET',CHECK_KEY,'1','NX','EX',900)) {
     after(()=>refreshPulseNews(feed,now).catch(async()=>{
       console.error('Pulse news pipeline refresh failed');
       await redis('SET',KEY+'health',JSON.stringify({at:new Date().toISOString(),status:'refresh-failed'}),'EX',86400).catch(()=>{});
-      await redis('DEL',KEY+'check').catch(()=>{});
+      await redis('DEL',CHECK_KEY).catch(()=>{});
     }));
   }
   return cached ? JSON.parse(cached) : [];

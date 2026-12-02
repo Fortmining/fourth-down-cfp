@@ -529,7 +529,7 @@ test('scheduled Pulse refresh classifies source stories, caches results and caps
   items.push({id:player.replace(' ','-'),sourceId,sourceName:sourceId,kind:'news',teamIds:['2633'],
    title:`${player} ruled out with ankle injury`,publishedAt:at,matchEvidence:[],contentEvidence:{resourceType:'article'}});
  }
- h.values.delete('fd:pulse-news:v1:check');
+ h.values.delete('fd:pulse-news:v1:check:coaching-v2');
  await new Promise(resolve=>setTimeout(resolve,5));
  await run(h);
  assert.equal(h.sent.length,0);
@@ -686,6 +686,14 @@ test('provider Retry-After defers a retained CFP event without sending early',as
 
 test('failed asynchronous Pulse refresh records failure and permits the next scheduled recovery',async()=>{
  let offline=true;const h=harness({sourcePacket:async()=>{if(offline)throw Error('Source timeout');return {mode:'live',items:[]};}});
- await run(h);await h.afterTasks.shift()();assert.equal(JSON.parse(h.values.get('fd:pulse-news:v1:health')).status,'refresh-failed');assert.equal(h.values.has('fd:pulse-news:v1:check'),false);
+ await run(h);await h.afterTasks.shift()();assert.equal(JSON.parse(h.values.get('fd:pulse-news:v1:health')).status,'refresh-failed');assert.equal(h.values.has('fd:pulse-news:v1:check:coaching-v2'),false);
  offline=false;await run(h);await h.afterTasks.shift()();assert.equal(JSON.parse(h.values.get('fd:pulse-news:v1:health')).status,'ok');
+});
+
+
+test('a previous classifier timer cannot suppress the new release first refresh',async()=>{
+ const h=harness({sourcePacket:async()=>({mode:'live',items:[]})});h.values.set('fd:pulse-news:v1:check','old-build');
+ await run(h);assert.equal(h.afterTasks.length,1);await h.afterTasks.shift()();
+ assert.equal(JSON.parse(h.values.get('fd:pulse-news:v1:health')).status,'ok');
+ assert.equal(h.values.get('fd:pulse-news:v1:check'),'old-build');
 });
