@@ -1,3 +1,4 @@
+import {pulseNewsTypes} from '../../../lib/pulse-news-preferences';
 import {pushDeliveryPolicy,safePushRetry,receiptHealth,pushRetryAt,type PendingPush,type RetryAlert} from '../../../lib/push-delivery-policy';
 import {loadPulseNewsAlerts} from '../../../lib/pulse-news-dispatch';
 import {recoverRankings,personalizeCfpEdition} from '../../../lib/ranking-recovery';
@@ -107,11 +108,30 @@ export async function GET(request:Request) {
   const pulseNews = await loadPulseNewsAlerts(feed,Date.now()).catch(async()=>{await schedulerAudit({kind:"pulse-news-cache-unavailable"});return [];});
   const newsSummary={candidates:pulseNews.length,sent:0,failed:0,deferred:0,filtered:0,rateLimited:0,duplicates:0,awaitingWorker:0};
   for(const event of pulseNews)if(!events.some(existing=>existing.id===event.id))events.push(event);
+  // One bounded migration per running pipeline. A real, capability-authenticated
+  // Pulse display receipt proves an older installed worker supports news. Never
+  // infer readiness from provider acceptance, a test, CFP receipt or its age alone.
+  let pulseReadinessAudited=previousRun?.pulseReadinessAudited===true;
+  const provenNewsWorkers=new Set<string>();
+  if(!pulseReadinessAudited)try{
+   const evidence=await redis('HGETALL','fd:v05:verified-types');
+   for(let i=0;i<evidence.length;i+=2)if(pulseNewsTypes.includes(evidence[i])){
+    const proof=JSON.parse(evidence[i+1]);
+    if(/^pulse-news:/.test(proof.eventId)&&/^[a-f0-9]{12}$/.test(proof.deviceAlias)&&Date.parse(proof.at)>Date.now()-30*86400000)provenNewsWorkers.add(proof.deviceAlias);
+   }
+   pulseReadinessAudited=true;
+  }catch{auditHealthy=false;}
   stage='deliver-events';let cursor='0';let scanned=0;
   do {
    const [next,items]=await redis('HSCAN',SUBS,cursor,'COUNT',100);cursor=next;
    for(let i=0;i<items.length;i+=2){
-    const record=JSON.parse(items[i+1]) as SavedSubscription;scanned++;const deliveredGames=new Set<string>();
+    let record=JSON.parse(items[i+1]) as SavedSubscription;scanned++;const deliveredGames=new Set<string>();
+    if(!record.pulseNewsReady&&provenNewsWorkers.has(record.id.slice(0,12))){
+     const ready={...record,pulseNewsReady:true};
+     const changed=await redis('EVAL',"if redis.call('hget',KEYS[1],ARGV[1]) == ARGV[2] then redis.call('hset',KEYS[1],ARGV[1],ARGV[3]); return 1 else return 0 end",1,SUBS,record.id,JSON.stringify(record),JSON.stringify(ready));
+     if(changed){record=ready;await deliveryAudit(record.id,{kind:'news-worker-readiness-recovered',runId,evidence:'prior-real-news-display'});}
+     else pulseReadinessAudited=false;
+    }
     for(const observation of kickoffObservations(prior,feed,record,observedAt)){
      const {previous,current}=observation;
      if(!periodicAudit&&previous?.status===current?.status&&previous?.providerStatus===current?.providerStatus&&!events.some(event=>event.id===`game:${observation.gameId}:kickoff`))continue;
@@ -209,7 +229,7 @@ export async function GET(request:Request) {
   if(recordDetailedRun||!auditHealthy||failed||backgroundTests.sent||backgroundTests.failed)await schedulerAudit({kind:'run-completed',...context,sent,failed,events:events.length,scanned,durationMs:Date.now()-startedAt});
   let resumeSync:unknown;
   if(resumeCapture){try{const {publishReleasedResumes}=await import('../../../lib/playoff/resume-production');resumeSync=await publishReleasedResumes(resumeCapture.batch,previousRun?.resumeSync,startedAt);}catch{resumeSync={status:'failed',at:Date.now()};}}
-  await redis('SET','fd:v05:last-check',JSON.stringify({at:new Date().toISOString(),runId,sent,failed,pulseNews:newsSummary,pendingPushes:pendingPushes.slice(-50),deliveryHealth,retryEvents:retryEvents.slice(0,50),backgroundTests,events:events.length,diagnosticsHealthy:auditHealthy,...(resumeCapture?{resumeSync}:{})}),'EX',86400);
+  await redis('SET','fd:v05:last-check',JSON.stringify({at:new Date().toISOString(),runId,sent,failed,pulseNews:newsSummary,pulseReadinessAudited,pendingPushes:pendingPushes.slice(-50),deliveryHealth,retryEvents:retryEvents.slice(0,50),backgroundTests,events:events.length,diagnosticsHealthy:auditHealthy,...(resumeCapture?{resumeSync}:{})}),'EX',86400);
   return json({sent,failed,backgroundTests,events:events.length,baseline:!previous},failed||backgroundTests.failed?502:200);
  }catch{await schedulerAudit({kind:'run-failed',stage,durationMs:Date.now()-startedAt});return json({error:'Background check did not complete. No unverified alerts were issued.'},503);}
  finally{if(locked)try{await redis('EVAL',"if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end",1,lock,owner);}catch{}}

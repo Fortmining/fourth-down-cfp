@@ -697,3 +697,16 @@ test('a previous classifier timer cannot suppress the new release first refresh'
  assert.equal(JSON.parse(h.values.get('fd:pulse-news:v1:health')).status,'ok');
  assert.equal(h.values.get('fd:pulse-news:v1:check'),'old-build');
 });
+
+test('real historical Pulse display proof restores only its device readiness and preserves every saved choice',async()=>{
+ const events=[],h=harness({pulseNewsEvents:events});await run(h);const p=alerts.defaultAlertPreferences();p.favorites=[{id:'2633',name:'Tennessee'}];
+ const proven=await subscribe(h,p,'proven-worker'),unknown=await subscribe(h,p,'unknown-worker');
+ for(const cap of [proven,unknown]){const value=JSON.parse(h.hashes.get(h.store.SUBS).get(cap.id));value.pulseNewsReady=false;h.hashes.get(h.store.SUBS).set(cap.id,JSON.stringify(value));}
+ const before=JSON.parse(h.hashes.get(h.store.SUBS).get(proven.id));
+ h.hashes.set('fd:v05:verified-types',new Map([['newsAvailability',JSON.stringify({deviceAlias:proven.id.slice(0,12),eventId:'pulse-news:past-real',at:new Date().toISOString()})],['cfp',JSON.stringify({deviceAlias:unknown.id.slice(0,12),eventId:'poll:cfp:2026:past',at:new Date().toISOString()})]]));
+ const check=JSON.parse(h.values.get('fd:v05:last-check'));delete check.pulseReadinessAudited;h.values.set('fd:v05:last-check',JSON.stringify(check));
+ const now=Date.now();events.push({id:'pulse-news:proof-recovery',types:['newsAvailability'],teamIds:['2633'],title:'Confirmed report',body:'Trusted report',url:'/pulse',observedAt:now,expiresAt:now+7200000});await run(h);
+ const after=JSON.parse(h.hashes.get(h.store.SUBS).get(proven.id));assert.equal(after.pulseNewsReady,true);delete after.pulseNewsReady;delete before.pulseNewsReady;assert.deepEqual(after,before);
+ assert.equal(JSON.parse(h.hashes.get(h.store.SUBS).get(unknown.id)).pulseNewsReady,false);assert.equal(h.sent.length,1);assert.ok(h.sent[0].s.endpoint.endsWith('proven-worker'));
+ const request=new Request('https://fourth-down-cfp.vercel.app/api/alerts/health',{headers:{authorization:'Bearer test-secret'}});h.values.set('fd:pulse-news:v1:health',JSON.stringify({at:new Date().toISOString(),status:'ok'}));assert.equal((await h.health.GET(request)).status,503);
+});

@@ -12,7 +12,8 @@ export async function GET(request:Request) {
   const scheduler=!!heartbeat&&now-Number(heartbeat)<360000;
   const classifier=!!pulse&&pulse.status==='ok'&&now-Date.parse(pulse.at)<30*60000;
   const receiptGaps=check?.deliveryHealth?.length??0;
-  const healthy=scheduler&&classifier&&check?.diagnosticsHealthy===true&&!check?.failed&&!receiptGaps;
-  return json({healthy,scheduler,classifier,receiptGaps,failed:check?.failed??null,lastCheckAt:check?.at??null,classifierAt:pulse?.at??null,visibleBannerConfirmed:false},healthy?200:503);
+  const awaitingWorker=check?.pulseNews?.awaitingWorker??0;
+  const healthy=!awaitingWorker&&scheduler&&classifier&&check?.diagnosticsHealthy===true&&!check?.failed&&!receiptGaps;
+  return json({healthy,scheduler,classifier,receiptGaps,awaitingWorker,failed:check?.failed??null,lastCheckAt:check?.at??null,classifierAt:pulse?.at??null,visibleBannerConfirmed:false},healthy?200:503);
  }catch{return json({healthy:false,error:'Health storage unavailable'},503);}
 }

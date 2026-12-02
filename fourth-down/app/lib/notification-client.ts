@@ -71,7 +71,7 @@ export function refreshExistingNotificationWorker():Promise<void>{
    const registration=await navigator.serviceWorker.getRegistration('/');await registration?.update();
    if(!registration?.active?.postMessage)return;
    const report=await new Promise<{workerBuild?:string;pulseNewsVersion?:number;settingsPresent?:boolean}>(resolve=>{const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve({});},1500);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data||{});};registration.active!.postMessage({type:'alert-diagnostics'},[channel.port2]);});
-   if(!report.settingsPresent){
+   if(!report.settingsPresent||report.pulseNewsVersion!==1){
     // Repair missing worker storage from the saved server choices. Never submit
     // a draft, request permission, create transport, or change user preferences.
     const control=readControl();if(!control)return;
