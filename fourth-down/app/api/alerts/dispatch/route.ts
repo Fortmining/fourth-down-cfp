@@ -1,3 +1,4 @@
+import {pushDeliveryPolicy,safePushRetry,receiptHealth,pushRetryAt,type PendingPush,type RetryAlert} from '../../../lib/push-delivery-policy';
 import {loadPulseNewsAlerts} from '../../../lib/pulse-news-dispatch';
 import {recoverRankings,personalizeCfpEdition} from '../../../lib/ranking-recovery';
 import {derivePulse,pulseBudgetAllows,nationalSelected,type PulseBudget} from '../../../lib/pulse';
@@ -73,6 +74,25 @@ export async function GET(request:Request) {
    const old=merged.get(e.id);const combined=old?[...new Set([...old.types,...e.types])]:e.types;
    merged.set(e.id,!old?e:e.types.some(t=>t.startsWith('pulse'))?{...old,discovery:e.discovery??old.discovery,pulseContent:{title:e.title,body:e.body,url:e.url,expiresAt:e.expiresAt},types:combined}:{...old,...e,types:combined});
   }
+  // Carry only explicit transient failures across baselines. Every attempt still
+  // re-reads subscriptions, preferences, eligibility and existing event claims.
+  const retryEvents:RetryAlert[]=[];
+  for(const event of (previousRun?.retryEvents||[]).slice(0,50)) {
+   if(event.expiresAt>observedAt){merged.set(event.id,{...(merged.get(event.id)||event),retryCount:event.retryCount,retryAt:event.retryAt} as RetryAlert);if(event.retryAt>observedAt)retryEvents.push(event);}
+  }
+  const pendingPushes:PendingPush[]=[];
+  const deliveryHealth:{deviceAlias:string;eventId:string;status:string}[]=[];
+  for(const pending of ((previousRun?.pendingPushes||[]) as PendingPush[]).slice(-50)) {
+   if(pending.expiresAt<=observedAt)continue;
+   if(pending.checkAt>observedAt){pendingPushes.push(pending);if(pending.reported)deliveryHealth.push({deviceAlias:pending.id.slice(0,12),eventId:pending.eventId,status:pending.status??'receipt-missing'});continue;}
+   const outcome=await redis('GET',pending.key);
+   const status=receiptHealth(outcome);
+   if(status==='complete'||status==='suppressed')continue;
+   const issue={deviceAlias:pending.id.slice(0,12),eventId:pending.eventId,status};
+   deliveryHealth.push(issue);
+   if(!pending.reported){console.error('Notification delivery needs attention',JSON.stringify(issue));await schedulerAudit({kind:'delivery-health-alert',...issue});}
+   pendingPushes.push({...pending,reported:true,status,checkAt:observedAt+3600000});
+  }
   const events=[...merged.values()].sort((a,b)=>Number(b.types.includes('final')||b.types.includes('confirmedUpset'))-Number(a.types.includes('final')||a.types.includes('confirmedUpset')));
   stage='record-feed';
   const feedObservations=kickoffFeedObservations(prior,feed,observedAt);
@@ -85,9 +105,8 @@ export async function GET(request:Request) {
   // Bounded scan; monitor multiple invocations for larger audiences. All keys
   // share a server-side claim per event/subscription, so overlapping scans dedupe.
   const pulseNews = await loadPulseNewsAlerts(feed,Date.now()).catch(async()=>{await schedulerAudit({kind:"pulse-news-cache-unavailable"});return [];});
-  const newsEventIds = new Set(pulseNews.map(event=>event.id));
   const newsSummary={candidates:pulseNews.length,sent:0,failed:0,deferred:0,filtered:0,rateLimited:0,duplicates:0,awaitingWorker:0};
-  events.push(...pulseNews);
+  for(const event of pulseNews)if(!events.some(existing=>existing.id===event.id))events.push(event);
   stage='deliver-events';let cursor='0';let scanned=0;
   do {
    const [next,items]=await redis('HSCAN',SUBS,cursor,'COUNT',100);cursor=next;
@@ -98,7 +117,8 @@ export async function GET(request:Request) {
      if(!periodicAudit&&previous?.status===current?.status&&previous?.providerStatus===current?.providerStatus&&!events.some(event=>event.id===`game:${observation.gameId}:kickoff`))continue;
      if(!await appendKickoffAudit(record.id,observation.gameId,{kind:'kickoff-observed',runId,...context,...observation,recovery:recovery?.decisions[observation.gameId]??null}))auditHealthy=false;}
     for(const event of events){
-     const isNews = newsEventIds.has(event.id);
+     if(((event as RetryAlert).retryAt??0)>Date.now())continue;
+     const isNews = event.id.startsWith('pulse-news:');
      if(isNews && Date.now()-startedAt>45_000){newsSummary.deferred++;continue;}
      if(isNews && event.expiresAt!<=Date.now())continue;
      if(isNews && !selectedEvent(event,record.preferences)){newsSummary.filtered++;continue;}
@@ -126,27 +146,28 @@ export async function GET(request:Request) {
       if((gameAlertRate({...event,types})>0&&Date.now()-last<gameAlertRate({...event,types}))||budget.filter(at=>at>Date.now()-900000).length>=6){await deliveryAudit(current.id,{kind:'rate-limited',runId,eventId:event.id,types});continue;}
      }
      const effective=national&&!legacy&&event.pulseContent?{...event,...event.pulseContent}:event;
-     const ttl=effective.expiresAt===undefined?300:Math.min(300,Math.floor((effective.expiresAt-Date.now())/1000));if(ttl<=0)continue;
+     const {ttl,urgency}=pushDeliveryPolicy({...effective,types},Date.now());if(ttl<=0)continue;
      const newsBudgetKey = `fd:pulse-news:v1:budget:${deliveryId}`;
      const newsBudget = isNews ? Number(await redis('GET',newsBudgetKey).catch(()=>Infinity)||0) : 0;
      if(isNews && newsBudget>=2){newsSummary.rateLimited++;continue;}
      const claim=`fd:v05:sent:${deliveryId}:${event.id}`;
      if(!await redis('SET',claim,'claimed','NX','EX',isNews?14*86400:60*60*24*400)){if(isNews)newsSummary.duplicates++;await redis('INCR','fd:v05:duplicates-suppressed');await deliveryAudit(current.id,{kind:'duplicate-suppressed',runId,eventId:event.id});continue;}
-     const urgency=types.includes('kickoff')?'high':'normal';
-     let deliveryStage='receipt-storage';
+     let deliveryStage='receipt-storage',newsBudgetReserved=false;
      try {
-      if(isNews) await redis('EVAL',"local count=redis.call('INCR',KEYS[1]); if count==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; return count",1,newsBudgetKey,21600);
+      if(isNews){await redis('EVAL',"local count=redis.call('INCR',KEYS[1]); if count==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; return count",1,newsBudgetKey,21600);newsBudgetReserved=true;}
       const receipt=randomBytes(32).toString('hex');
-      await redis('SET',`fd:v05:receipt:${tokenHash(receipt)}`,JSON.stringify({id:current.id,kind:'event',eventId:event.id,types}),'EX',300);
+      const outcomeKey=`fd:v09:outcome:${tokenHash(receipt)}`;
+      await redis('SET',`fd:v05:receipt:${tokenHash(receipt)}`,JSON.stringify({id:current.id,kind:'event',eventId:event.id,types,outcomeKey}),'EX',ttl+3600);
       if(optionalLive){await redis('SET',recentKey,String(Date.now()),'EX',3600);const priorBudget=await redis('GET',budgetKey);const times=(priorBudget?JSON.parse(priorBudget):[]) as number[];await redis('SET',budgetKey,JSON.stringify([...times.filter(at=>at>Date.now()-900000),Date.now()]),'EX',1800);}
       if(national&&!legacy)await redis('SET',pulseBudgetKey,JSON.stringify([...pulseBudget.filter(b=>b.at>Date.now()-86400000),{at:Date.now(),types,gameId:gameKey}].slice(-100)),'EX',2*86400);
       deliveryStage='provider-send';
       const title=types.includes('pulseFinal')?'Confirmed Major Upset':types.includes('pulseUpset')?'Upset Watch':types.includes('pulseClose')?'Close Game Discovery':types.includes('pulseInteresting')?'Interesting Live Game':types.includes('confirmedUpset')?'Confirmed Upset · Final':types.includes('upsetWatch')?'Upset Watch':types.includes('close')?'Close game':types.includes('halftime')?'Halftime score':types.includes('scoring')?'Scoring update':types.includes('final')&&!types.includes('upset')?'Final score':event.title;
-      const {cfpRanks: _,...personalized}=personalizeCfpEdition(effective,current.preferences);
+      const {cfpRanks: _,retryCount: _retry,retryAt: _retryAt,...personalized}=personalizeCfpEdition(effective,current.preferences) as RetryAlert;
       const payload={...personalized,title,types,receipt};
       try{await recordNotification(deliveryId,payload);}catch{auditHealthy=false;await deliveryAudit(current.id,{kind:'history-unavailable',eventId:event.id,runId});}
       await deliveryAudit(current.id,{kind:'provider-send-attempt',scoreboardSource:feed.sourceFetch?.scoreboard??null,eventId:event.id,runId,types,ttl,urgency,expiresAt:effective.expiresAt??null,favoriteTeamIds:current.preferences.favorites.filter(t=>event.teamIds.includes(t.id)).map(t=>t.id),myTeams:current.preferences.myTeams,favoriteChoices:current.preferences.gameAlerts?.favorites});
       const providerResponse=await webpush.sendNotification(current.subscription,JSON.stringify(payload),{TTL:ttl,urgency,timeout:5000});sent++;if(isNews)newsSummary.sent++;if(gameKey)deliveredGames.add(gameKey);deliveryStage='acceptance-storage';
+      pendingPushes.push({id:current.id,eventId:event.id,key:outcomeKey,at:Date.now(),checkAt:Date.now()+600000,expiresAt:Date.now()+Math.max(ttl*1000,3600000)});
       await deliveryAudit(current.id,{kind:'provider-accepted',status:providerResponse?.statusCode??null,runId,settingsSavedAt:current.updatedAt,eligibility,eventId:event.id,types,eventObservedAt:event.observedAt,following:current.preferences.following});
       for(const type of types)await redis('HSET','fd:v05:accepted-types',type,JSON.stringify({eventId:event.id,at:new Date().toISOString()}));
      }catch(error){
@@ -154,8 +175,14 @@ export async function GET(request:Request) {
       const status=(error as {statusCode?:number}).statusCode;
       await deliveryAudit(current.id,{kind:'delivery-failed',stage:deliveryStage,runId,eventId:event.id,status:status??null});
       if(status===404||status===410){await redis('HDEL',SUBS,record.id);break;}
-      // Keep claim after an ambiguous timeout: favor no duplicates over retrying
-      // a notification that a provider may already have accepted.
+      if(safePushRetry(deliveryStage,status)&&((event as RetryAlert).retryCount??0)<2){
+       await redis('DEL',claim);
+       if(newsBudgetReserved)await redis('EVAL',"local count=tonumber(redis.call('GET',KEYS[1]) or '0'); if count>0 then return redis.call('DECR',KEYS[1]) end; return 0",1,newsBudgetKey);
+       const retry={...event,retryAt:pushRetryAt(error,Date.now()),expiresAt:event.expiresAt??Date.now()+300000,retryCount:((event as RetryAlert).retryCount??0)+1};
+       if(retry.expiresAt>Date.now()&&!retryEvents.some(e=>e.id===retry.id))retryEvents.push(retry);
+      }
+      // Keep the claim on timeout/unknown outcome or acceptance-storage failure.
+      // Provider acceptance is never retried solely because telemetry is absent.
      }
     }
     const follows=record.preferences.following;
@@ -182,7 +209,7 @@ export async function GET(request:Request) {
   if(recordDetailedRun||!auditHealthy||failed||backgroundTests.sent||backgroundTests.failed)await schedulerAudit({kind:'run-completed',...context,sent,failed,events:events.length,scanned,durationMs:Date.now()-startedAt});
   let resumeSync:unknown;
   if(resumeCapture){try{const {publishReleasedResumes}=await import('../../../lib/playoff/resume-production');resumeSync=await publishReleasedResumes(resumeCapture.batch,previousRun?.resumeSync,startedAt);}catch{resumeSync={status:'failed',at:Date.now()};}}
-  await redis('SET','fd:v05:last-check',JSON.stringify({at:new Date().toISOString(),runId,sent,failed,pulseNews:newsSummary,backgroundTests,events:events.length,diagnosticsHealthy:auditHealthy,...(resumeCapture?{resumeSync}:{})}),'EX',86400);
+  await redis('SET','fd:v05:last-check',JSON.stringify({at:new Date().toISOString(),runId,sent,failed,pulseNews:newsSummary,pendingPushes:pendingPushes.slice(-50),deliveryHealth,retryEvents:retryEvents.slice(0,50),backgroundTests,events:events.length,diagnosticsHealthy:auditHealthy,...(resumeCapture?{resumeSync}:{})}),'EX',86400);
   return json({sent,failed,backgroundTests,events:events.length,baseline:!previous},failed||backgroundTests.failed?502:200);
  }catch{await schedulerAudit({kind:'run-failed',stage,durationMs:Date.now()-startedAt});return json({error:'Background check did not complete. No unverified alerts were issued.'},503);}
  finally{if(locked)try{await redis('EVAL',"if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end",1,lock,owner);}catch{}}

@@ -2,7 +2,7 @@ import {after} from 'next/server';
 import type {AlertEvent,AlertFeed} from './alerts';
 import {readHttpTeam} from './cfbd-http-reader';
 import {newsPacket} from './news-pulse-service';
-import {pulseNewsEvents,pulsePersonKey} from './pulse-news-alerts';
+import {pulseNewsEvents,pulsePersonKey,type PulseClassification} from './pulse-news-alerts';
 import {hasSecAvailability,readSecAvailability,type OfficialAvailability} from './sec-availability';
 import {redis} from './push-store';
 
@@ -13,7 +13,11 @@ export async function loadPulseNewsAlerts(feed: AlertFeed, now: number): Promise
   if (process.env.VERCEL_ENV !== 'production' && process.env.FOURTH_DOWN_PULSE_NEWS_PUSH !== 'isolated-preview-v1') return [];
   const cached = await redis('GET',KEY+'events');
   if (await redis('SET',KEY+'check','1','NX','EX',900)) {
-    after(()=>refreshPulseNews(feed,now).catch(()=>console.warn('Pulse news refresh unavailable')));
+    after(()=>refreshPulseNews(feed,now).catch(async()=>{
+      console.error('Pulse news pipeline refresh failed');
+      await redis('SET',KEY+'health',JSON.stringify({at:new Date().toISOString(),status:'refresh-failed'}),'EX',86400).catch(()=>{});
+      await redis('DEL',KEY+'check').catch(()=>{});
+    }));
   }
   return cached ? JSON.parse(cached) : [];
 }
@@ -27,8 +31,12 @@ async function refreshPulseNews(feed: AlertFeed, now: number) {
   const packetPromise = newsPacket();
   const officialPromise = hasSecGame ? loadSecSnapshot(feed.season,now) : Promise.resolve(null);
   const [packet, official] = await Promise.all([packetPromise,officialPromise]);
-  const events = pulseNewsEvents(packet,now,official?.rows,new Set(official?.leaders),official?.previous);
+  const classification:PulseClassification={input:0,rejected:{},events:0};
+  const events = pulseNewsEvents(packet,now,official?.rows,new Set(official?.leaders),official?.previous,classification);
   await redis('SET',KEY+'events',JSON.stringify(events),'EX',7200);
+  const status=packet.mode==='live'||packet.mode==='captured'?'ok':'source-unavailable';
+  await redis('SET',KEY+'health',JSON.stringify({at:new Date(now).toISOString(),status,mode:packet.mode,...classification}),'EX',86400);
+  if(status!=='ok')console.error('Pulse news source unavailable');
 }
 
 async function loadSecSnapshot(season: number|null, now: number): Promise<SecSnapshot|null> {

@@ -1,4 +1,4 @@
-const WORKER_BUILD='pulse-renewal-20261130';
+const WORKER_BUILD='push-reliability-20261201';
 // Push only: never intercept or cache scores, rankings, API requests, or pages.
 function openAlertsDb() {
  return new Promise((resolve,reject)=>{
@@ -83,7 +83,12 @@ self.addEventListener('push',event=>{
   catch{db.close();await report('storage-failed',scope);return;}
   db.close();if(fresh===null){await report('storage-failed',scope);return;}if(!fresh){await report('duplicate',scope);return;}
   try{await self.registration.showNotification(message.title,{body:message.body,icon:'/icons/icon-192.png',badge:'/icons/icon-192.png',tag:message.id,data:{url:message.url},actions:[{action:'settings',title:'Alert settings'}]});}
-  catch{await report('display-failed',scope);return;}
+  catch{
+   // A rejected display is safe to retry. Keep successful and ambiguous displays
+   // claimed, and never discard a concurrent successful notification.
+   try{const retryDb=await openAlertsDb();await new Promise((resolve,reject)=>{const tx=retryDb.transaction('seen','readwrite');tx.objectStore('seen').delete(message.id);tx.oncomplete=resolve;tx.onabort=reject;});retryDb.close();}catch{}
+   await report('display-failed',scope);return;
+  }
   await report('displayed',scope);
  })());
 });

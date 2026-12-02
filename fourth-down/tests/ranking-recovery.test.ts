@@ -28,7 +28,7 @@ test('first fresh CFP edition alerts, retries with the same identity, and surviv
  assert.equal(replay.events[0].id,result.events[0].id);
  assert.equal(replay.events[0].observedAt,at);
  assert.equal(recoverRankings(refreshed,refreshed,replay.state,later).events.length,0);
- const expired=at+480000;
+ const expired=at+24*3600000+1;
  assert.equal(recoverRankings(first,{...first,updatedAt:new Date(expired).toISOString()},replay.state,expired).events.length,0);
  assert.equal(recoverRankings(first,refreshed,null,later).events.length,0);
 });

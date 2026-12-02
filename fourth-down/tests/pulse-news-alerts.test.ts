@@ -78,3 +78,32 @@ test('historical Brandon report qualified after ingestion, not before publicatio
  assert.deepEqual(pulseNewsEvents(packet([item]),Date.parse(published)-1),[]);assert.deepEqual(pulseNewsEvents(packet([item]),Date.parse(published)+2*3600_000),[]);
  assert.deepEqual(pulseNewsEvents(packet([{...item,state:'conflicted'}]),ingested),[]);
 });
+
+test('incident coaching headlines resolve the acting school and dedupe surname syndication',()=>{
+ const csu=article('espn-ncf',"Colorado State fires Mora for cause, citing 'intimidating, demeaning' conduct");csu.teamIds=['36'];
+ const rewrite={...article('yahoo-cfb','Colorado State Rams fire Jim Mora after one season'),teamIds:['36']};
+ const tcu={...article('espn-ncf',"TCU hires New Mexico's Eck, 'a winner at every level,' as new coach"),id:'tcu',teamIds:['167','2628']};
+ const cal={...article('espn-ncf',"Cal moves GM Rivera to head coach for '27, starts search for long-term hire"),id:'cal',teamIds:[]};
+ const events=pulseNewsEvents(packet([csu,rewrite,tcu,cal]),now);
+ assert.equal(events.length,3);
+ assert.deepEqual(events.map(e=>e.teamIds),[['36'],['2628'],['25']]);
+ assert.ok(events.every(e=>e.types.includes('newsTeam')&&e.types.includes('newsNational')));
+ const choices=defaultAlertPreferences();assert.ok(events.every(e=>selectedEvent(e,choices)));
+ choices.pulseNews!.nationalNews=false;assert.ok(events.every(e=>!selectedEvent(e,choices)));
+ choices.favorites=[{id:'2628',name:'TCU'}];assert.deepEqual(events.filter(e=>selectedEvent(e,choices)).map(e=>e.teamIds),[['2628']]);
+});
+
+test('coordinator changes stay team scoped and speculation, administrator hires and stale news stay quiet',()=>{
+ const input=[
+  {...article('espn-ncf','Texas A&M hires ex-Florida State coach Norvell as new OC'),teamIds:['245','52']},
+  article('espn-ncf',"TCU targets New Mexico's Eck to be next coach, sources say"),
+  article('espn-ncf',"Sources: Maryland targeting Western Michigan's Taylor as next head coach"),
+  article('espn-ncf','Tennessee hires Example Person as athletic director'),
+  article('espn-ncf','Tennessee might fire Example Person as head coach'),
+ ];
+ const events=pulseNewsEvents(packet(input),now);assert.equal(events.length,1);
+ assert.deepEqual(events[0].teamIds,['245']);assert.deepEqual(events[0].types,['newsTeam']);
+ assert.deepEqual(pulseNewsEvents(packet(input),now+3*3600000),[]);
+ const diagnostics={input:0,rejected:{},events:0};pulseNewsEvents(packet(input),now,[],new Set(),[],diagnostics);
+ assert.equal(diagnostics.input,5);assert.equal(diagnostics.events,1);assert.ok(Object.keys(diagnostics.rejected).length>0);
+});

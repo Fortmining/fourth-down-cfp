@@ -11,8 +11,9 @@ export async function POST(request:Request) {
   const outcome=reportedOutcome??'displayed';
   if(!['received','displayed','expired','not-selected','duplicate','storage-failed','display-failed'].includes(outcome))return json({error:'Invalid outcome'},400);if(typeof receipt!=='string'||!/^[a-f0-9]{64}$/.test(receipt))return json({error:'Invalid receipt'},400);
   const stored=await redis(outcome==='received'?'GET':'GETDEL',`fd:v05:receipt:${tokenHash(receipt)}`);if(!stored)return json({error:'Receipt expired'},410);
-  let id=stored,kind='immediate',eventId='',types:string[]=[];try{const parsed=JSON.parse(stored);id=parsed.id;kind=parsed.kind;eventId=parsed.eventId;types=parsed.types||[];}catch{}
+  let id=stored,kind='immediate',eventId='',outcomeKey='',types:string[]=[];try{const parsed=JSON.parse(stored);id=parsed.id;kind=parsed.kind;eventId=parsed.eventId;types=parsed.types||[];outcomeKey=parsed.outcomeKey||'';}catch{}
   if(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))return json({error:'Invalid receipt'},400);
+  if(outcomeKey===`fd:v09:outcome:${tokenHash(receipt)}`)await redis('SET',outcomeKey,outcome,'EX',2*86400);
   const deviceEvidence={workerBuild:typeof workerBuild==='string'&&/^[a-z0-9-]{1,48}$/.test(workerBuild)?workerBuild:null,deviceAlias:id.slice(0,12),workerVersion:typeof workerVersion==='string'&&/^\d+\.\d+\.\d+$/.test(workerVersion)?workerVersion:null,platform:['ios','macos','other','unknown'].includes(platform)?platform:null,openClients:Number.isInteger(openClients)&&openClients>=0&&openClients<=1000?openClients:null};
   const workerScope=sanitizeWorkerScope(scope);
   await appendDeliveryAudit(id,{kind:outcome==='displayed'?'browser-displayed':outcome==='received'?'worker-received':outcome==='storage-failed'||outcome==='display-failed'?'worker-failed':'worker-suppressed',outcome,eventId:kind==='event'||kind==='pulse-test'?eventId:null,test:kind!=='event',receivedAt:Number.isFinite(receivedAt)&&receivedAt>0?receivedAt:null,scope:workerScope,...deviceEvidence});

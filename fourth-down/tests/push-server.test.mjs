@@ -1,3 +1,4 @@
+import * as pushPolicy from '../app/lib/push-delivery-policy.ts';
 import * as pulseClassifier from '../app/lib/pulse-news-alerts.ts';
 import * as pulseNewsPreferences from '../app/lib/pulse-news-preferences.ts';
 import * as workerDiagnostics from '../app/lib/worker-diagnostics.ts';
@@ -54,7 +55,7 @@ function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[],source
   const exports={};const source=ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
   vm.runInNewContext(source,{exports,process:{env:{...env,...previewEnv,...(sourcePacket?{VERCEL_ENV:"production"}:{}),...(releaseEnabled?{FOURTH_DOWN_RESUME_RELEASE:"confirmed-2026-v1"}:{})}},Buffer,URL,Request,Response,AbortSignal,Date,console,
    fetch:async(_url,options)=>json({result:command(JSON.parse(options.body))}),
-   require:name=>mapping[name]??(name.endsWith('/pulse-news-preferences')?pulseNewsPreferences:name.endsWith('/pulse-news-dispatch')?{loadPulseNewsAlerts:async()=>pulseNewsEvents}:name.includes('worker-diagnostics')?workerDiagnostics:name.includes('ranking-recovery')?rankingRecovery:name.includes('outlook-snapshots')?outlook:name.includes('notification-history')?history:name.includes('lib/pulse')?pulse:name.includes('game-alerts')?gameAlerts:name.includes('kickoff-recovery')?recovery:name.includes('lib/push-store')?store:name.includes('lib/alerts')||name==='./alerts'?alerts:name==='next/server'?{NextResponse:{json}}:require(name))});
+   require:name=>mapping[name]??(name.includes('push-delivery-policy')?pushPolicy:name.endsWith('/pulse-news-preferences')?pulseNewsPreferences:name.endsWith('/pulse-news-dispatch')?{loadPulseNewsAlerts:async()=>pulseNewsEvents}:name.includes('worker-diagnostics')?workerDiagnostics:name.includes('ranking-recovery')?rankingRecovery:name.includes('outlook-snapshots')?outlook:name.includes('notification-history')?history:name.includes('lib/pulse')?pulse:name.includes('game-alerts')?gameAlerts:name.includes('kickoff-recovery')?recovery:name.includes('lib/push-store')?store:name.includes('lib/alerts')||name==='./alerts'?alerts:name==='next/server'?{NextResponse:{json}}:require(name))});
   return exports;
  }
  const store=load('app/lib/push-store.ts');
@@ -62,6 +63,7 @@ function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[],source
  const inbox=load('app/api/alerts/history/route.ts');
  const subscription=load('app/api/alerts/subscription/route.ts');
  const config=load('app/api/alerts/config/route.ts');
+ const health=load('app/api/alerts/health/route.ts');
  const kickoffDiagnostics=load('app/lib/kickoff-diagnostics.ts');
  const pulseLoader=sourcePacket ? load('app/lib/pulse-news-dispatch.ts',{
   'next/server':{after:task=>afterTasks.push(task)}, './push-store':store,
@@ -74,7 +76,7 @@ function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[],source
  const receipt=load('app/api/alerts/receipt/route.ts');
  const verification=load('app/api/alerts/verification/route.ts');
  const diagnostics=load('app/api/alerts/diagnostics/route.ts',{'../../../lib/kickoff-diagnostics':kickoffDiagnostics});
- return {diagnostics,afterTasks,inbox,verification,news,setFeedError(value){feedError=value;},setAuditError(value){auditError=value;},setSendError(error){sendError=error;},testDelivery,receipt,store,subscription,config,dispatcher,values,hashes,lists,sent,commands,setFeed(next){feed=next;},command};
+ return {health,diagnostics,afterTasks,inbox,verification,news,setFeedError(value){feedError=value;},setAuditError(value){auditError=value;},setSendError(error){sendError=error;},testDelivery,receipt,store,subscription,config,dispatcher,values,hashes,lists,sent,commands,setFeed(next){feed=next;},command};
 }
 const request=(data,origin='https://fourth-down-cfp.vercel.app')=>new Request('https://fourth-down-cfp.vercel.app/api/alerts/subscription',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify(data)});
 const endpoint={endpoint:'https://fcm.googleapis.com/fcm/send/test',keys:{p256dh:'B'.repeat(87),auth:'A'.repeat(22)}};
@@ -626,4 +628,64 @@ test('news waits for a capable worker acknowledgement while existing game finals
  assert.equal((await h.subscription.POST(request({action:'worker-ready',id:cap.id,token:cap.token,pulseNewsVersion:1}))).status,200);
  const ready=JSON.parse(JSON.stringify(await h.store.loadSubscription(cap.id)));assert.equal(ready.pulseNewsReady,true);assert.deepEqual(ready.preferences,legacy.preferences);assert.deepEqual(ready.typeSince,legacy.typeSince);
  await run(h);assert.deepEqual(h.sent.map(s=>s.payload.id),['game:123:final','pulse-news:ready-gate']);
+});
+
+test('explicit 503 retains an event across a changed baseline, retries safely and stops at three attempts',async()=>{
+ const h=harness();h.setFeed(snapshot([match('in')],[],-60000));await run(h);
+ const p=alerts.defaultAlertPreferences();p.favorites=[{id:'1',name:'One'}];p.myTeams={enabled:true,kickoff:false,final:true};await subscribe(h,p,'retry');
+ h.setSendError({statusCode:503});h.setFeed(snapshot([match('post')],[],10));await run(h);
+ assert.equal(h.sent.length,1);assert.equal(JSON.parse(h.values.get('fd:v05:last-check')).retryEvents.length,1);
+ // The baseline now contains the final, so only the durable retry can deliver it.
+ h.setSendError(null);await run(h);assert.equal(h.sent.length,2);await run(h);assert.equal(h.sent.length,2);
+ const other=harness();other.setFeed(snapshot([match('in')],[],-60000));await run(other);await subscribe(other,p,'exhausted');other.setSendError({statusCode:503});other.setFeed(snapshot([match('post')],[],10));
+ for(let i=0;i<5;i++)await run(other);assert.equal(other.sent.length,3);assert.equal(JSON.parse(other.values.get('fd:v05:last-check')).retryEvents.length,0);
+});
+
+test('receipt gap becomes a persistent operational alert and clears on terminal device evidence without another send',async()=>{
+ const h=harness();h.setFeed(snapshot([match('in')],[],-60000));await run(h);
+ const p=alerts.defaultAlertPreferences();p.favorites=[{id:'1',name:'One'}];p.myTeams={enabled:true,kickoff:false,final:true};await subscribe(h,p,'gap');h.setFeed(snapshot([match('post')],[],10));await run(h);
+ let check=JSON.parse(h.values.get('fd:v05:last-check'));assert.equal(check.pendingPushes.length,1);
+ check.pendingPushes[0].checkAt=Date.now()-1;h.values.set('fd:v05:last-check',JSON.stringify(check));await run(h);
+ check=JSON.parse(h.values.get('fd:v05:last-check'));assert.equal(check.deliveryHealth[0].status,'receipt-missing');assert.equal(h.sent.length,1);
+ await run(h);assert.equal(JSON.parse(h.values.get('fd:v05:last-check')).deliveryHealth.length,1);
+ const key=check.pendingPushes[0].key;
+ assert.equal((await h.receipt.POST(request({receipt:h.sent[0].payload.receipt,outcome:'displayed'}))).status,200);
+ assert.equal(h.values.get(key),'displayed');check.pendingPushes[0].checkAt=Date.now()-1;h.values.set('fd:v05:last-check',JSON.stringify(check));await run(h);
+ assert.equal(JSON.parse(h.values.get('fd:v05:last-check')).deliveryHealth.length,0);assert.equal(h.sent.length,1);
+});
+
+test('safe retries re-read an unsubscribe and do not deliver a retained final to a deleted device',async()=>{
+ const h=harness();h.setFeed(snapshot([match('in')],[],-60000));await run(h);const p=alerts.defaultAlertPreferences();p.favorites=[{id:'1',name:'One'}];p.myTeams={enabled:true,kickoff:false,final:true};const cap=await subscribe(h,p,'retry-unsub');
+ h.setSendError({statusCode:503});h.setFeed(snapshot([match('post')],[],10));await run(h);await h.subscription.POST(request({action:'delete',...cap}));h.setSendError(null);await run(h);assert.equal(h.sent.length,1);
+});
+
+test('retained Pulse retry keeps readiness, preference and news budget gates and is not appended twice',async()=>{
+ const events=[];const h=harness({pulseNewsEvents:events});await run(h);const p=alerts.defaultAlertPreferences();p.favorites=[{id:'2633',name:'Tennessee'}];await subscribe(h,p,'news-retry');
+ const now=Date.now();events.push({id:'pulse-news:retry-fixture',types:['newsTeam'],teamIds:['2633'],title:'Reported team change',body:'Reported fact',url:'/pulse',observedAt:now,expiresAt:now+7200000});
+ h.setSendError({statusCode:503});await run(h);assert.equal(h.sent.length,1);assert.equal(JSON.parse(h.values.get('fd:v05:last-check')).retryEvents.length,1);
+ h.setSendError(null);await run(h);assert.equal(h.sent.length,2);assert.equal(h.sent[1].options.urgency,'high');await run(h);assert.equal(h.sent.length,2);
+});
+
+test('protected operations health detects a silent scheduler, classifier failure and receipt gaps independently',async()=>{
+ const h=harness(),req=new Request('https://fourth-down-cfp.vercel.app/api/alerts/health',{headers:{authorization:'Bearer test-secret'}});
+ assert.equal((await h.health.GET(new Request(req.url))).status,401);
+ assert.equal((await h.health.GET(req)).status,503);
+ await run(h);h.values.set('fd:pulse-news:v1:health',JSON.stringify({status:'ok',at:new Date().toISOString()}));
+ assert.equal((await h.health.GET(req)).status,200);
+ const check=JSON.parse(h.values.get('fd:v05:last-check'));check.deliveryHealth=[{deviceAlias:'private-alias',eventId:'private-event',status:'receipt-missing'}];h.values.set('fd:v05:last-check',JSON.stringify(check));
+ const result=await h.health.GET(req);assert.equal(result.status,503);const summary=await result.json();assert.equal(summary.receiptGaps,1);assert.equal(JSON.stringify(summary).includes('private-'),false);
+ check.deliveryHealth=[];h.values.set('fd:v05:last-check',JSON.stringify(check));h.values.set('fd:pulse-news:v1:health',JSON.stringify({status:'refresh-failed',at:new Date().toISOString()}));assert.equal((await h.health.GET(req)).status,503);
+});
+
+test('provider Retry-After defers a retained CFP event without sending early',async()=>{
+ const events=[],h=harness({pulseNewsEvents:events});await run(h);const p=alerts.defaultAlertPreferences();p.favorites=[{id:'2633',name:'Tennessee'}];await subscribe(h,p,'rate-retry');
+ const now=Date.now();events.push({id:'pulse-news:rate-retry',types:['newsTeam'],teamIds:['2633'],title:'Confirmed change',body:'Trusted report',url:'/pulse',observedAt:now,expiresAt:now+7200000});
+ h.setSendError({statusCode:429,headers:{'retry-after':'600'}});await run(h);assert.equal(h.sent.length,1);h.setSendError(null);await run(h);assert.equal(h.sent.length,1);assert.equal(JSON.parse(h.values.get('fd:v05:last-check')).retryEvents.length,1);
+ const check=JSON.parse(h.values.get('fd:v05:last-check'));check.retryEvents[0].retryAt=Date.now()-1;h.values.set('fd:v05:last-check',JSON.stringify(check));await run(h);assert.equal(h.sent.length,2);
+});
+
+test('failed asynchronous Pulse refresh records failure and permits the next scheduled recovery',async()=>{
+ let offline=true;const h=harness({sourcePacket:async()=>{if(offline)throw Error('Source timeout');return {mode:'live',items:[]};}});
+ await run(h);await h.afterTasks.shift()();assert.equal(JSON.parse(h.values.get('fd:pulse-news:v1:health')).status,'refresh-failed');assert.equal(h.values.has('fd:pulse-news:v1:check'),false);
+ offline=false;await run(h);await h.afterTasks.shift()();assert.equal(JSON.parse(h.values.get('fd:pulse-news:v1:health')).status,'ok');
 });

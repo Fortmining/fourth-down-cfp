@@ -1,3 +1,4 @@
+import {matchFbsPrograms} from './pulse-teams.ts';
 import {createHash} from 'node:crypto';
 import type {AlertEvent} from './alerts.ts';
 import {newsStoryPath, type NewsItem, type NewsPacket} from './news-pulse.ts';
@@ -6,16 +7,41 @@ import type {PulseNewsType} from './pulse-news-preferences.ts';
 
 const WINDOW = 2 * 3600_000;
 const REPORTERS = new Set(['espn-ncf', 'yahoo-cfb', 'fox-cfb', 'ncaa-fbs', 'cbs-cfb', 'nbc-cfb']);
-const SPECULATION = /\b(could|might|may|rumor|rumour|expected to|preview|prediction|what if|what we know|latest on|injury report)\b|\?/i;
+const SPECULATION = /\b(could|might|may|rumor|rumour|expected to|target(?:s|ing)?|closing in|preview|prediction|what if|what we know|latest on|injury report)\b|\?/i;
 const RECRUITING = /\b(transfer portal|recruit(?:ing)?|decommit(?:s|ted)?|signing day|five-star|four-star)\b/i;
 const NAME = "[A-Z][A-Za-z.'’’-]+(?: [A-Z][A-Za-z.'’’-]+){1,2}";
 const INJURY = /\b(injur(?:y|ed|ies)|concussion|surgery|torn|ACL|MCL|ankle|hamstring|shoulder)\b/i;
 const PLAYER_STATUS = new RegExp(
   "("+NAME+") (?:is |has been )?(suffers season-ending injury|(?:is )?out for (?:the )?season|ruled out|out (?:for (?:the )?game|against|vs)|will miss|to miss|listed (?:as )?(?:out|doubtful|questionable)|cleared to play|available to play)\\b"
 );
-const COACH_CHANGE = new RegExp(
-  "\\b(fires|dismisses|hires|names) ("+NAME+")|("+NAME+") (?:has )?(resigns|steps down|retires)\\b"
-);
+
+type CoachingChange = {teamIds:string[];subject:string;status:string;national:boolean};
+function coachingChange(headline:string): CoachingChange | null {
+ const normalized=headline.replace(/&#(?:0*39|x27);|&apos;/gi,"'").replace(/\bfinds its new (?:football )?coach with hiring of\b/i,'hires');
+ const action=/\b(fires?|dismisses|hires?|names|appoints|promotes|moves)\b/i.exec(normalized);
+ if (!action) {
+  const departure=/\b([A-Z][A-Za-z.'-]+(?: [A-Z][A-Za-z.'-]+){0,2}) (?:has )?(resigns|steps down|retires)\b/.exec(normalized);
+  const teams=matchFbsPrograms(normalized,[],true).teamIds;
+  if(!departure||teams.length!==1||!/\b(coach|coordinator)\b/i.test(normalized))return null;
+  return {teamIds:teams,subject:'coach:'+pulsePersonKey(departure[1].split(' ').at(-1)!),status:'departed',national:!/\b(coordinator|assistant)\b/i.test(normalized)};
+ }
+ const prefix=normalized.slice(0,action.index).trim();
+ // Do not guess an employer from a trailing destination or a second school.
+ const teamIds=matchFbsPrograms(prefix,[],true).teamIds;
+ if (!teamIds.length && /^Cal(?:\s|$)/.test(prefix)) teamIds.push('25');
+ if (teamIds.length!==1) return null;
+ const tail=normalized.slice(action.index+action[0].length).trim();
+ const name=/^(?:(?:ex-)?[A-Z][A-Za-z&.]+(?: [A-Z][A-Za-z&.]+)*'s )?(?:(?:GM|head coach|coach) )?([A-Z][A-Za-z.'-]+(?: [A-Z][A-Za-z.'-]+){0,2})(?=\s|,|$)/.exec(tail.replace(/^(?:ex-)?[A-Z][A-Za-z&.]+(?: [A-Z][A-Za-z&.]+)* (?:coach|coordinator) /,''));
+ if (!name) return null;
+ if(!/\b(coach|coordinator|OC|DC)\b/i.test(headline)&&!/^fires?$/i.test(action[0]))return null;
+ const promotion=/^(promotes|moves)$/i.test(action[0]);
+ if (promotion&&!/\b(?:head coach|coordinator)\b/i.test(tail)) return null;
+ // Avoid college administrators, non-coaching hires, opinion and renewals.
+ if (/\b(AD|athletic director|president|basketball|baseball)\b/i.test(normalized)) return null;
+ const status=/^(fires?|dismisses)$/i.test(action[0])?'fired':'hired';
+ const national=!/\b(coordinator|OC|DC|assistant|position coach)\b/i.test(tail);
+ return {teamIds,subject:'coach:'+pulsePersonKey(name[1].split(' ').filter(word=>!['To','As','After','For','Is'].includes(word)).at(-1)!),status,national};
+}
 const ROSTER_CHANGE = new RegExp("("+NAME+") (suspended indefinitely|dismissed from (?:the )?team|declares for (?:the )?NFL draft)\\b");
 const PORTAL_CHANGE = new RegExp("("+NAME+") (enters (?:the )?transfer portal|commits to|decommits from|signs with)\\b");
 const NATIONAL = [
@@ -33,8 +59,11 @@ const statusKey = (status: string) => {
 export const pulsePersonKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '');
 const digest = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 24);
 
-export function pulseNewsEvents(packet: NewsPacket, now: number, official: OfficialAvailability[] = [], significantPlayers: ReadonlySet<string> = new Set(), previous: OfficialAvailability[] = []): AlertEvent[] {
+export type PulseClassification = {input:number;rejected:Record<string,number>;events:number};
+export function pulseNewsEvents(packet: NewsPacket, now: number, official: OfficialAvailability[] = [], significantPlayers: ReadonlySet<string> = new Set(), previous: OfficialAvailability[] = [], diagnostics?:PulseClassification): AlertEvent[] {
   const events = new Map<string, AlertEvent>();
+  const reject=(reason:string)=>{if(diagnostics)diagnostics.rejected[reason]=(diagnostics.rejected[reason]||0)+1;};
+  if(diagnostics){diagnostics.input=packet.items.length;diagnostics.events=0;diagnostics.rejected={};}
   const officialPlayers = new Map(official.map(row=>[row.teamId+':'+pulsePersonKey(row.player),row]));
   const add = (type: PulseNewsType, subject: string, status: string, teamIds: string[], title: string, body: string, url: string, at: number) => {
     if (!Number.isFinite(at) || at > now || at <= now-WINDOW) return;
@@ -56,11 +85,12 @@ export function pulseNewsEvents(packet: NewsPacket, now: number, official: Offic
   if (packet.mode !== 'live' && packet.mode !== 'captured') return [...events.values()];
   for (const item of packet.items) {
     if (!REPORTERS.has(item.sourceId) || item.fixture || item.privateReview || item.state==='conflicted' ||
-        item.state==='retracted' || item.kind!=='news' || item.contentEvidence?.resourceType!=='article' || !item.publishedAt) continue;
+        item.state==='retracted' || item.kind!=='news' || item.contentEvidence?.resourceType!=='article' || !item.publishedAt){reject('source-or-content-gate');continue;}
     const at = Date.parse(item.publishedAt);
-    if (!Number.isFinite(at) || at > now || at <= now-WINDOW) continue;
+    if (!Number.isFinite(at) || at > now || at <= now-WINDOW){reject('outside-news-window');continue;}
     const headline = item.title.replace(/^(?:sources?|report|breaking):\s*/i,'').replace(/[‘’]/g,"'");
-    if (SPECULATION.test(headline)) continue;
+    if (SPECULATION.test(headline)){reject('speculation');continue;}
+    const eventCount=events.size;
     const namedOfficial = official.find(row=>item.teamIds.includes(row.teamId) && pulsePersonKey(headline).includes(pulsePersonKey(row.player)));
     const teamIds = item.teamIds.length===1 ? item.teamIds : namedOfficial ? [namedOfficial.teamId] : item.teamIds;
     const location = newsStoryPath(item);
@@ -70,7 +100,7 @@ export function pulseNewsEvents(packet: NewsPacket, now: number, official: Offic
       /\b(game|weeks?|season|opener|matchup|vs\.?|against)\b/i.test(headline));
     const roster = ROSTER_CHANGE.exec(headline);
     const portal = PORTAL_CHANGE.exec(headline);
-    const coach = COACH_CHANGE.exec(headline);
+    const coach = coachingChange(headline);
     if (RECRUITING.test(headline) || portal) {
       if (portal && teamIds.length === 1) add('newsRecruiting',person(portal[1],item),pulsePersonKey(portal[2]),teamIds,item.title,cite('Recruiting or portal report'),location,at);
     } else if (player && reportedAvailability && teamIds.length === 1) {
@@ -88,15 +118,20 @@ export function pulseNewsEvents(packet: NewsPacket, now: number, official: Offic
       add('newsAvailability',name,statusKey(player[2]),teamIds,item.title,cite('Reported player availability'),location,at);
     } else if (roster && teamIds.length === 1) {
       add('newsTeam',person(roster[1],item),pulsePersonKey(roster[2]),teamIds,item.title,cite('Reported roster change'),location,at);
-    } else if (coach && teamIds.length === 1 && /\b(coach|coordinator)\b/i.test(headline)) {
-      const action = coach[1]||coach[4];
-      const status = /fires|dismisses/.test(action)?'fired':/hires|names/.test(action)?'hired':'departed';
-      add('newsTeam',person(coach[2]||coach[3],item),status,teamIds,item.title,cite('Reported coaching change'),location,at);
+    } else if (coach) {
+      add('newsTeam',coach.subject,coach.status,coach.teamIds,item.title,cite('Reported coaching change'),location,at);
+      // FBS head-coach changes are national breaking news. One event identity
+      // coalesces national and followed-team opt-ins, without extra deliveries.
+      if(coach.national) for(const event of events.values()) {
+        if(event.teamIds[0]===coach.teamIds[0] && event.id==='pulse-news:'+digest(JSON.stringify(['newsTeam',coach.teamIds,coach.subject,coach.status]))) event.types=['newsTeam','newsNational'];
+      }
     } else {
       const national = NATIONAL.find(topic=>topic.pattern.test(headline));
       if (national) add('newsNational',national.subject,'announcement',[],item.title,cite('National report'),location,at);
     }
+    if(events.size===eventCount)reject('duplicate-or-no-confirmed-change');
   }
+  if(diagnostics)diagnostics.events=events.size;
   return [...events.values()].sort((a,b)=>b.observedAt-a.observedAt).slice(0,12);
 }
 

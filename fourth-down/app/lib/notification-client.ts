@@ -71,7 +71,14 @@ export function refreshExistingNotificationWorker():Promise<void>{
    const registration=await navigator.serviceWorker.getRegistration('/');await registration?.update();
    if(!registration?.active?.postMessage)return;
    const report=await new Promise<{workerBuild?:string;pulseNewsVersion?:number;settingsPresent?:boolean}>(resolve=>{const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve({});},1500);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data||{});};registration.active!.postMessage({type:'alert-diagnostics'},[channel.port2]);});
-   if(report.settingsPresent&&(report.pulseNewsVersion===1||report.workerBuild==='pulse-evidence-20261130'))await confirmPulseWorker();else lastWorkerRefresh=0;
+   if(!report.settingsPresent){
+    // Repair missing worker storage from the saved server choices. Never submit
+    // a draft, request permission, create transport, or change user preferences.
+    const control=readControl();if(!control)return;
+    const response=await fetch('/api/alerts/subscription',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(5000),body:JSON.stringify({action:'verify',...control})});
+    if(!response.ok)throw Error('Saved device choices unavailable');
+    const saved=await response.json();await writeWorker(normalizePreferences(saved.preferences));
+   }else if(report.pulseNewsVersion===1||report.workerBuild==='pulse-evidence-20261130')await confirmPulseWorker();else lastWorkerRefresh=0;
   }catch{lastWorkerRefresh=0;}
  })().finally(()=>{workerRefresh=undefined;});
  return workerRefresh;

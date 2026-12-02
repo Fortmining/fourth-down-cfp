@@ -31,7 +31,7 @@ export function recoverRankings(previous:AlertFeed|null,feed:AlertFeed,input:Ran
      id:`poll:${id}`,types:['cfp'],teamIds:[],title:'CFP Top 25 is out',
      body:'The committee published a new Top 25. See the complete rankings.',
      url:'/rankings',observedAt:now,eligibilityAt:now,
-     expiresAt:now+300000,
+     expiresAt:now+24*3600000,
      cfpRanks:p.teams.map(({teamId,rank,previous})=>({teamId,rank,previous})),
     }:undefined;
    }
