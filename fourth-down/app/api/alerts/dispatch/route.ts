@@ -86,7 +86,7 @@ export async function GET(request:Request) {
   const deliveryHealth:{deviceAlias:string;eventId:string;status:string}[]=[];
   for(const pending of ((previousRun?.pendingPushes||[]) as PendingPush[]).slice(-50)) {
    if(pending.expiresAt<=observedAt)continue;
-   if(pending.checkAt>observedAt){pendingPushes.push(pending);if(pending.reported)deliveryHealth.push({deviceAlias:pending.id.slice(0,12),eventId:pending.eventId,status:pending.status??'receipt-missing'});continue;}
+   if(pending.checkAt>observedAt&&(pending.status!=='worker-failed'||(pending.event?.retryCount??0)>=2)){pendingPushes.push(pending);if(pending.reported)deliveryHealth.push({deviceAlias:pending.id.slice(0,12),eventId:pending.eventId,status:pending.status??'receipt-missing'});continue;}
    const outcome=await redis('GET',pending.key);
    const status=receiptHealth(outcome);
    if(status==='complete'||status==='suppressed')continue;

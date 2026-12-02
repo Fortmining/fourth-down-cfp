@@ -718,7 +718,7 @@ test('an explicit worker storage failure safely redelivers once, refunds only it
  const now=Date.now();events.push({id:'pulse-news:worker-storage',types:['newsTeam'],teamIds:['2633'],title:'Real reported change',body:'Trusted report',url:'/pulse',observedAt:now,expiresAt:now+7200000});await run(h);assert.equal(h.sent.length,1);
  await h.receipt.POST(request({receipt:h.sent[0].payload.receipt,outcome:'storage-failed'}));
  const budget='fd:pulse-news:v1:budget:'+cap.id;h.values.set(budget,'2');
- let check=JSON.parse(h.values.get('fd:v05:last-check'));check.pendingPushes[0].checkAt=Date.now()-1;h.values.set('fd:v05:last-check',JSON.stringify(check));await run(h);
+ let check=JSON.parse(h.values.get('fd:v05:last-check'));check.pendingPushes[0].checkAt=Date.now()+3600000;check.pendingPushes[0].status='worker-failed';check.pendingPushes[0].reported=true;h.values.set('fd:v05:last-check',JSON.stringify(check));await run(h);
  assert.equal(h.sent.length,2);assert.equal(Number(h.values.get(budget)),2);await h.receipt.POST(request({receipt:h.sent[1].payload.receipt,outcome:'displayed'}));
  check=JSON.parse(h.values.get('fd:v05:last-check'));check.pendingPushes[0].checkAt=Date.now()-1;h.values.set('fd:v05:last-check',JSON.stringify(check));await run(h);assert.equal(h.sent.length,2);assert.equal(JSON.parse(h.values.get('fd:v05:last-check')).pendingPushes.length,0);
 });
