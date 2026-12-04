@@ -72,18 +72,35 @@ def official_fallback(item):
  tid,packet=item
  missing=[a for a in packet['players'] if not a['headshots'] and a['imageStatus']!='duplicate-image']
  if not missing:return 0
+ # Recheck the previously verified image directly before revisiting a school
+ # website. A temporary roster-page failure must not erase a working portrait.
+ previous=root/f'players-{tid}.json'
+ old=json.loads(previous.read_text()) if previous.exists() else {}
+ restored=0
+ for a in missing[:]:
+  prior=next((p for p in old.get('players',[]) if p['espnId']==a['espnId'] and p['name']==a['name'] and p['jersey']==a['jersey'] and p.get('officialSource')),None)
+  if not prior:continue
+  for url in prior.get('headshots',[]):
+   if not url.startswith('https://') or 'espncdn.com' in url:continue
+   try:
+    with Image.open(io.BytesIO(get(url,3000000))) as image:
+     image.load();assert image.width>=32 and image.height>=32
+     digest=hashlib.sha256(image.convert('RGBA').tobytes()).hexdigest()
+    a['headshots']=[url];a['imageStatus']='official-available';a['officialSource']=prior['officialSource'];a['_imageHash']=digest;missing.remove(a);restored+=1;break
+   except Exception:continue
+ if not missing:return restored
  sources=radio.get(tid,{}).get('sources',[])
  addresses=[s.get('evidenceUrl','') for s in sources if s.get('id','').startswith('official-')]
- if not addresses:return 0
+ if not addresses:return restored
  domain=urlparse(addresses[0]).hostname
- if not domain or domain in ('thevarsitynetwork.com','tunein.com','learfield.com'):return 0
+ if not domain or domain in ('thevarsitynetwork.com','tunein.com','learfield.com'):return restored
  address='https://'+domain+'/sports/football/roster/2026'
  try:
   body=get(address).decode(); match=re.search(r'<script[^>]*type="application/json"[^>]*>([\s\S]*?)</script>',body)
-  if not match or not re.search(r'2026[^<]{0,100}(?:Football|football)|(?:Football|football)[^<]{0,100}2026',body):return 0
+  if not match or not re.search(r'2026[^<]{0,100}(?:Football|football)|(?:Football|football)[^<]{0,100}2026',body):return restored
   values=json.loads(match[1])
-  if not isinstance(values,list):return 0
-  count=0
+  if not isinstance(values,list):return restored
+  count=restored
   for obj in values:
    if not isinstance(obj,dict) or not {'firstName','lastName','jerseyNumber','image'}<=obj.keys():continue
    val=lambda key:values[obj[key]] if isinstance(obj[key],int) and obj[key]>=0 else None
@@ -107,7 +124,7 @@ def official_fallback(item):
     with Image.open(io.BytesIO(get(selected,3000000))) as decoded:decoded.load();assert decoded.width>=32 and decoded.height>=32
    a=candidates[0];a['headshots']=[selected];a['officialSource']=address;a['imageStatus']='official-available';a['_imageHash']=digest;count+=1
   return count
- except Exception:return 0
+ except Exception:return restored
 with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
  print('Official fallback portraits',sum(executor.map(official_fallback,packets.items())),flush=True)
 
