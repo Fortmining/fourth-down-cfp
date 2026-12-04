@@ -2,6 +2,7 @@
 
 import {useState} from 'react';
 import BracketLabResults from './BracketLabResults';
+import BracketPowerContext from './BracketPowerContext';
 import AccessibleDialog from './AccessibleDialog';
 import ConnectedBracket, {type BracketTeam} from './ConnectedBracket';
 import {cleanBracketPicks,type BracketPicks} from '../lib/bracket-predictor';
@@ -53,6 +54,7 @@ export default function BracketLab({projection,scenario,teamId,teams,scenarioTea
   return <section id="bracket-lab" aria-labelledby="bracket-lab-title" className={styles.lab}>
     <h2 id="bracket-lab-title">CFP Bracket Lab</h2>
     <p>Custom bracket · 2026 rules{selected?` · Exploring ${selected.name}`:''}</p>
+    <BracketPowerContext teamIds={seeded.length?seeded.map(t=>t.id):[teamId]}/>
     <div className={styles.actions}>
       <button disabled={!projection.length} onClick={()=>start(projection,'Fourth Down projection',teams)}>Use projection</button>
       <button disabled={!scenario.length} onClick={()=>start(scenario,scenarioLabel,scenarioTeams)}>Import What-If</button>
@@ -78,7 +80,8 @@ export default function BracketLab({projection,scenario,teamId,teams,scenarioTea
         return <button key={team.id} onClick={()=>assign(team.id)}>{team.name}{seed>0&&seed!==slot+1?` · Swap seed ${seed}`:''}</button>;
       })}</div>
       {!matching.length&&<p>No teams match.</p>}
-      <div className={styles.actions}>
+      <BracketPowerContext teamIds={seeded.length?seeded.map(t=>t.id):[teamId]}/>
+    <div className={styles.actions}>
         <button disabled={page===0} onClick={()=>setPage(page-1)}>Previous</button>
         <button disabled={(page+1)*8>=matching.length} onClick={()=>setPage(page+1)}>More teams</button>
         <button disabled={!slots[slot]} onClick={()=>assign('')}>Clear seed</button>

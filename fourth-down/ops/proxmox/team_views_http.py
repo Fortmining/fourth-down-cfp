@@ -12,6 +12,8 @@ import stat
 import threading
 
 LIMIT = 24 * 1024
+INSIGHT_PATH = re.compile(r'/v1/insights/(power|heisman)', re.ASCII)
+INSIGHT_LIMIT = 1024 * 1024
 TEAM_PATH = re.compile(r'/v1/teams/([0-9]{1,12})', re.ASCII)
 SOURCES = frozenset(('CollegeFootballData API', 'CFBD via cfbfastR annual roster export'))
 WORD = lambda v: isinstance(v, str) and len(v) <= 160
@@ -90,6 +92,22 @@ def read_view(directory, team):
         return validate(stream.read(LIMIT + 1), team)
 
 
+def read_insight(directory, kind):
+    fd = os.open('insights-' + kind + '.json', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    with os.fdopen(fd, 'rb') as stream:
+        meta = os.fstat(stream.fileno())
+        if not stat.S_ISREG(meta.st_mode) or not 0 < meta.st_size <= INSIGHT_LIMIT:
+            raise ValueError('Insight size or type')
+        body = stream.read(INSIGHT_LIMIT + 1)
+    packet = json.loads(body, object_pairs_hook=unique_object)
+    if packet.get('version') != 1 or packet.get('season') != 2026 or packet.get('model') != 'fd-' + kind + '-1':
+        raise ValueError('Insight schema')
+    snapshots = packet.get('snapshots')
+    if not isinstance(snapshots, list) or not 1 <= len(snapshots) <= 10:
+        raise ValueError('Insight history')
+    return body
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 16
@@ -158,19 +176,20 @@ class Handler(BaseHTTPRequestHandler):
         # Use the original request target. BaseHTTPRequestHandler normalizes leading //.
         target = self.requestline.split()[1]
         match = TEAM_PATH.fullmatch(target)
-        if not match:
+        insight = INSIGHT_PATH.fullmatch(target)
+        if not match and not insight:
             self.reply(404)
             return
         credentials = self.headers.get_all('Authorization', [])
         if len(credentials) != 1 or not hmac.compare_digest(credentials[0].encode('latin1'), settings['auth']):
             self.reply(401, **{'WWW-Authenticate': 'Bearer'})
             return
-        team = match[1]
-        if team not in settings['teams']:
+        team = match[1] if match else None
+        if team and team not in settings['teams']:
             self.reply(404)
             return
         try:
-            body = read_view(settings['directory'], team)
+            body = read_insight(settings['directory'], insight[1]) if insight else read_view(settings['directory'], team)
         except FileNotFoundError:
             self.reply(404)
             return

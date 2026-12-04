@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh Fourth Down analysis after the weekend and before game day
+[Timer]
+OnCalendar=Mon,Thu *-*-* 12:30:00 UTC
+Persistent=true
+RandomizedDelaySec=120
+[Install]
+WantedBy=timers.target

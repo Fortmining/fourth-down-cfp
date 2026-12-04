@@ -1,0 +1,19 @@
+[Unit]
+Description=Fourth Down weekly Power Rankings and Heisman snapshots
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+User=root
+Environment=OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/fourth-down-insights/venv/bin/python /opt/fourth-down-insights/refresh-insights.py /var/lib/fourth-down-insights
+ExecStartPost=/opt/fourth-down-insights/publish.sh
+TimeoutStartSec=1800
+Nice=15
+CPUQuota=150%
+MemoryMax=448M
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fourth-down-insights /srv/pulse-cfbd-read
+PrivateTmp=yes

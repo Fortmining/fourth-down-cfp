@@ -1,5 +1,6 @@
 "use client";
 import Link from 'next/link';
+import PowerRankings from './PowerRankings';
 import {useEffect,useMemo,useState} from 'react';
 import {ArrowUpRight,ArrowDownRight} from 'lucide-react';
 import Following from './Following';import MoreSettings from './MoreSettings';
@@ -63,14 +64,14 @@ function Change({ t }: { t: Ranked }) {
 }
 
 export default function TrackerViews({view}:{view:'games'|'rankings'|'following'|'settings'}){
- const {data,error,busy,refresh}=useLiveFeed();const [chosenSource,setChosenSource]=useState<SourceId|null>(null),[rankingView,setRankingView]=useState('list');
- useEffect(()=>{const requested=new URLSearchParams(location.search).get('ranking');if(requested==='ap'||requested==='coaches'||requested==='cfp')setChosenSource(requested);},[]);
+ const {data,error,busy,refresh}=useLiveFeed();const [chosenSource,setChosenSource]=useState<SourceId|'power'|null>(null),[rankingView,setRankingView]=useState('list');
+ useEffect(()=>{const requested=new URLSearchParams(location.search).get('ranking');if(requested==='ap'||requested==='coaches'||requested==='cfp'||requested==='power')setChosenSource(requested);},[]);
  const {packet}=useResumePacket(view==='games'||view==='following');
  const selectedPoll=data?.polls.find(p=>p.id===(chosenSource??data.defaultRankingSource));
  const comparisons=useMemo(()=>comparisonRows(data?.polls||[]),[data]);
  const recordFor=(t:{record:string;teamId?:string;id?:string})=>data?.currentRecords?displayRecord(t.teamId??t.id??'',data.currentRecords):t.record;
- const titles={games:'Every game. One place.',rankings:'The official polls.',following:'Your game day.',settings:'Make it yours.'};
- return <AppFrame title={titles[view]} eyebrow={view==='following'?'FOLLOWING':view.toUpperCase()} description={{games:'Live scores, kickoff times and the full scoreboard.',rankings:'AP, Coaches and CFP editions, exactly as published.',following:'Your favorites and temporary Watchlist, together for game day.',settings:'Notifications, favorites and the way Fourth Down looks.'}[view]}>
+ const titles={games:'Every game. One place.',rankings:'Rankings. Every perspective.',following:'Your game day.',settings:'Make it yours.'};
+ return <AppFrame title={titles[view]} eyebrow={view==='following'?'FOLLOWING':view.toUpperCase()} description={{games:'Live scores, kickoff times and the full scoreboard.',rankings:'AP, Coaches, CFP and independent Fourth Down Power Rankings.',following:'Your favorites and temporary Watchlist, together for game day.',settings:'Notifications, favorites and the way Fourth Down looks.'}[view]}>
 {view==='rankings'&&<PlayoffNavigation/>} <div className="pageFeedStatus"><span role="status">{busy?'Refreshing…':data?`Updated ${new Date(data.updatedAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}`:'Feed unavailable'}</span><button onClick={refresh} disabled={busy}>Refresh</button></div>{error&&<p className="teamWarning" role="status">{error} Last available data stays visible.</p>}
  {view==='rankings'&&<>          <section
             className="publishedRankings"
@@ -79,9 +80,9 @@ export default function TrackerViews({view}:{view:'games'|'rankings'|'following'
             <div className="intro">
               <div>
                 <div className="eyebrow">
-                  THREE SOURCES. THREE PERSPECTIVES.
+                  OFFICIAL POLLS & INDEPENDENT ANALYSIS.
                 </div>
-                <h2 id="rankings-heading">The published rankings.</h2>
+                <h2 id="rankings-heading">Choose your perspective.</h2>
               </div>
               <span className="badge">
                 PUBLISHED RANKINGS · SEPARATE FROM OUR MODEL
@@ -94,7 +95,7 @@ export default function TrackerViews({view}:{view:'games'|'rankings'|'following'
               to fill another poll’s column.
             </p>
             <div className="rankingControls">
-              <div className="scopeTabs" role="group" aria-label="Official poll">{(['ap','coaches','cfp'] as const).map(id=><button key={id} aria-pressed={(chosenSource??data?.defaultRankingSource??'ap')===id} onClick={()=>setChosenSource(id)}>{id==='ap'?'AP':id==='coaches'?'Coaches':'CFP'}</button>)}</div>
+              <div className="scopeTabs" role="group" aria-label="Official poll">{(['ap','coaches','cfp','power'] as const).map(id=><button key={id} aria-pressed={(chosenSource??data?.defaultRankingSource??'ap')===id} onClick={()=>setChosenSource(id)}>{id==='ap'?'AP':id==='coaches'?'Coaches':id==='power'?'Power Rankings':'CFP'}</button>)}</div>
               <div className="filters" aria-label="Ranking display">
                 {[
                   ["list", "Rankings"],
@@ -117,7 +118,7 @@ export default function TrackerViews({view}:{view:'games'|'rankings'|'following'
                 Use automatic default
               </button>
             </div>
-            <div className="pollStatuses">
+            {chosenSource==='power'?<PowerRankings/>:<><div className="pollStatuses">
               {data?.polls.map((p) => (
                 <article
                   key={p.id}
@@ -247,6 +248,7 @@ export default function TrackerViews({view}:{view:'games'|'rankings'|'following'
                 )}
               </>
             )}
+          </>}
           </section>
           {data?.recordObservedAt&&<p className="context">Current records: latest available ESPN totals · observed {new Date(data.recordObservedAt).toLocaleString(undefined,{timeZoneName:"short"})}. Official ranks and poll movement retain their publication dates. {data.recordStatus}</p>}
 </>}

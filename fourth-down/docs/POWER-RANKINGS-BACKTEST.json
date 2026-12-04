@@ -1,0 +1,100 @@
+{
+  "trainingSeason": 2024,
+  "validationSeason": 2025,
+  "holdoutSeason": 2026,
+  "through": "2026-11-29T04:00Z",
+  "method": "Forward week splits; no target-week or later outcomes/plays in predictors. Retrospective revised EPA, not contemporaneously archived forecasts. Annual roster talent treated as a preseason input. Hyperparameters selected on 2025 only.",
+  "parameters": {
+    "epaShrinkage": 500,
+    "regressionPenalty": 1,
+    "featureNames": [
+      "opponentAdjustedEPA",
+      "scheduleStrength",
+      "qualityWins",
+      "rosterTalent",
+      "recentPerformance",
+      "homeField"
+    ],
+    "coefficients": [
+      0.844539,
+      0.32565,
+      2.306595,
+      2.360747,
+      -0.001491,
+      3.500074
+    ]
+  },
+  "trials": [
+    {
+      "epaShrinkage": 100,
+      "regressionPenalty": 1,
+      "validationRMSE": 16.312
+    },
+    {
+      "epaShrinkage": 100,
+      "regressionPenalty": 10,
+      "validationRMSE": 16.3251
+    },
+    {
+      "epaShrinkage": 100,
+      "regressionPenalty": 100,
+      "validationRMSE": 16.4607
+    },
+    {
+      "epaShrinkage": 500,
+      "regressionPenalty": 1,
+      "validationRMSE": 16.2889
+    },
+    {
+      "epaShrinkage": 500,
+      "regressionPenalty": 10,
+      "validationRMSE": 16.3063
+    },
+    {
+      "epaShrinkage": 500,
+      "regressionPenalty": 100,
+      "validationRMSE": 16.466
+    },
+    {
+      "epaShrinkage": 2000,
+      "regressionPenalty": 1,
+      "validationRMSE": 16.3083
+    },
+    {
+      "epaShrinkage": 2000,
+      "regressionPenalty": 10,
+      "validationRMSE": 16.3271
+    },
+    {
+      "epaShrinkage": 2000,
+      "regressionPenalty": 100,
+      "validationRMSE": 16.4923
+    }
+  ],
+  "holdout": {
+    "games": 539,
+    "rmse": 16.096,
+    "mae": 12.7,
+    "winnerAccuracy": 0.6549
+  },
+  "baselines": {
+    "winRate": {
+      "games": 539,
+      "rmse": 16.576,
+      "mae": 13.003,
+      "winnerAccuracy": 0.6679
+    },
+    "rawEPA": {
+      "games": 539,
+      "rmse": 16.731,
+      "mae": 13.318,
+      "winnerAccuracy": 0.6438
+    },
+    "homeOnly": {
+      "games": 539,
+      "rmse": 18.668,
+      "mae": 14.555,
+      "winnerAccuracy": 0.5659
+    }
+  }
+}

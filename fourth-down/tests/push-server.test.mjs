@@ -516,9 +516,9 @@ test('Pulse news uses existing subscriptions, provider claims and receipts witho
 
 test('scheduled Pulse refresh classifies source stories, caches results and caps sends without muting a game final',async()=>{
  const items=[];
- const h=harness({sourcePacket:async()=>({mode:'live',items})});
+ const h=harness({sourcePacket:async()=>({mode:'live',items,freshness:[{sourceId:'espn-ncf',status:'checked',lastSuccessAt:new Date().toISOString()}]})});
  await run(h);
- await h.afterTasks.shift()();
+ assert.equal(h.afterTasks.length,0);
  const preferences=alerts.defaultAlertPreferences();
  preferences.favorites=[{id:'2633',name:'Tennessee'}];
  preferences.myTeams={enabled:true,kickoff:false,final:true};
@@ -530,11 +530,11 @@ test('scheduled Pulse refresh classifies source stories, caches results and caps
   items.push({id:player.replace(' ','-'),sourceId,sourceName:sourceId,kind:'news',teamIds:['2633'],
    title:`${player} ruled out with ankle injury`,publishedAt:at,matchEvidence:[],contentEvidence:{resourceType:'article'}});
  }
- h.values.delete('fd:pulse-news:v1:check:coaching-v2');
+ h.values.delete('fd:pulse-news:v1:check:awards-v1');
  await new Promise(resolve=>setTimeout(resolve,5));
  await run(h);
- assert.equal(h.sent.length,0);
- await h.afterTasks.shift()();
+ assert.equal(h.sent.length,2,'fresh classifications are delivered in the same scheduler run');
+ assert.equal(h.afterTasks.length,0);
  assert.equal(JSON.parse(h.values.get('fd:pulse-news:v1:events')).length,3);
  await run(h);
  await run(h);
@@ -685,16 +685,16 @@ test('provider Retry-After defers a retained CFP event without sending early',as
  const check=JSON.parse(h.values.get('fd:v05:last-check'));check.retryEvents[0].retryAt=Date.now()-1;h.values.set('fd:v05:last-check',JSON.stringify(check));await run(h);assert.equal(h.sent.length,2);
 });
 
-test('failed asynchronous Pulse refresh records failure and permits the next scheduled recovery',async()=>{
- let offline=true;const h=harness({sourcePacket:async()=>{if(offline)throw Error('Source timeout');return {mode:'live',items:[]};}});
- await run(h);await h.afterTasks.shift()();assert.equal(JSON.parse(h.values.get('fd:pulse-news:v1:health')).status,'refresh-failed');assert.equal(h.values.has('fd:pulse-news:v1:check:coaching-v2'),false);
- offline=false;await run(h);await h.afterTasks.shift()();assert.equal(JSON.parse(h.values.get('fd:pulse-news:v1:health')).status,'ok');
+test('failed Pulse refresh records failure and permits the next scheduled recovery',async()=>{
+ let offline=true;const h=harness({sourcePacket:async()=>{if(offline)throw Error('Source timeout');return {mode:'live',items:[],freshness:[{sourceId:'espn-ncf',status:'checked',lastSuccessAt:new Date().toISOString()}]};}});
+ await run(h);assert.equal(h.afterTasks.length,0);assert.equal(JSON.parse(h.values.get('fd:pulse-news:v1:health')).status,'refresh-failed');assert.equal(h.values.has('fd:pulse-news:v1:check:awards-v1'),false);
+ offline=false;await run(h);assert.equal(h.afterTasks.length,0);assert.equal(JSON.parse(h.values.get('fd:pulse-news:v1:health')).status,'ok');
 });
 
 
 test('a previous classifier timer cannot suppress the new release first refresh',async()=>{
- const h=harness({sourcePacket:async()=>({mode:'live',items:[]})});h.values.set('fd:pulse-news:v1:check','old-build');
- await run(h);assert.equal(h.afterTasks.length,1);await h.afterTasks.shift()();
+ const h=harness({sourcePacket:async()=>({mode:'live',items:[],freshness:[{sourceId:'espn-ncf',status:'checked',lastSuccessAt:new Date().toISOString()}]})});h.values.set('fd:pulse-news:v1:check','old-build');
+ await run(h);assert.equal(h.afterTasks.length,0);
  assert.equal(JSON.parse(h.values.get('fd:pulse-news:v1:health')).status,'ok');
  assert.equal(h.values.get('fd:pulse-news:v1:check'),'old-build');
 });
