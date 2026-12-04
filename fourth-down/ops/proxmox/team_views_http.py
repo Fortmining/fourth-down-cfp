@@ -108,6 +108,12 @@ def read_insight(directory, kind):
     return body
 
 
+def read_national(directory):
+    # Team resource 0 is the national aggregate, never an individual FBS team.
+    # It uses the existing authenticated /v1/teams route admitted by the tunnel.
+    return b'{"power":' + read_insight(directory, 'power') + b',"heisman":' + read_insight(directory, 'heisman') + b'}'
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 16
@@ -185,11 +191,11 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(401, **{'WWW-Authenticate': 'Bearer'})
             return
         team = match[1] if match else None
-        if team and team not in settings['teams']:
+        if team and team != '0' and team not in settings['teams']:
             self.reply(404)
             return
         try:
-            body = read_insight(settings['directory'], insight[1]) if insight else read_view(settings['directory'], team)
+            body = read_national(settings['directory']) if team == '0' else read_insight(settings['directory'], insight[1]) if insight else read_view(settings['directory'], team)
         except FileNotFoundError:
             self.reply(404)
             return

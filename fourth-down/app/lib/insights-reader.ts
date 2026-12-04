@@ -22,14 +22,14 @@ export function validInsights(input:unknown,kind:'power'|'heisman',now=Date.now(
 const load=unstable_cache(async(kind:'power'|'heisman')=>{
  const fallback=baseline[kind],cfg=readerConfig();if(!cfg.enabled||!cfg.clientId||!cfg.clientSecret||!cfg.bearer)return {...fallback,refreshStatus:'bundled snapshot'};
  try{
-  const r=await fetch('https://cfbd.fortmedia.cc/v1/insights/'+kind,{headers:{'CF-Access-Client-Id':cfg.clientId,'CF-Access-Client-Secret':cfg.clientSecret,Authorization:'Bearer '+cfg.bearer,Accept:'application/json'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000)});
+  const r=await fetch('https://cfbd.fortmedia.cc/v1/teams/0',{headers:{'CF-Access-Client-Id':cfg.clientId,'CF-Access-Client-Secret':cfg.clientSecret,Authorization:'Bearer '+cfg.bearer,Accept:'application/json'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000)});
   if(!r.ok||!r.headers.get('content-type')?.includes('application/json'))throw Error();
   const reader=r.body!.getReader();let bytes=0;const chunks:Uint8Array[]=[];
-  try{for(;;){const chunk=await reader.read();if(chunk.done)break;bytes+=chunk.value.length;if(bytes>1024*1024)throw Error();chunks.push(chunk.value);}}finally{await reader.cancel();}
-  const p=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  try{for(;;){const chunk=await reader.read();if(chunk.done)break;bytes+=chunk.value.length;if(bytes>2*1024*1024)throw Error();chunks.push(chunk.value);}}finally{await reader.cancel();}
+  const p=JSON.parse(Buffer.concat(chunks).toString('utf8'))[kind];
   if(!validInsights(p,kind)||Date.parse(p.generatedAt)<Date.parse(fallback.generatedAt))throw Error();
   return {...p,refreshStatus:'scheduled data snapshot'};
  }catch{return {...fallback,refreshStatus:'last bundled snapshot; scheduled refresh unavailable'};}
-},['fourth-down-insights-v1'],{revalidate:3600});
+},['fourth-down-insights-v2-national'],{revalidate:3600});
 export async function powerRankings(){return await load('power') as PowerData&{refreshStatus:string};}
 export async function heismanRace(){return await load('heisman') as HeismanData&{refreshStatus:string};}

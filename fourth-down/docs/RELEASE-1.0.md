@@ -110,7 +110,9 @@ announcements and independent projections have separate labels.
 - Heupel article: https://utsports.com/news/2026/12/3/football-heupel-named-george-munger-coach-of-the-year-semifinalist-usa-today-all-sec-teams-announced
 
 The existing private host publishes bounded analysis JSON through the existing
-Cloudflare-protected origin. A dedicated Monday/Thursday 12:30 UTC timer uses
+Cloudflare-protected origin. Resource `/v1/teams/0` represents the national
+aggregate inside the existing summary API; individual team resources and
+authentication remain unchanged. No tunnel or access-policy expansion is needed. A dedicated Monday/Thursday 12:30 UTC timer uses
 conditional public dataset downloads and no CFBD credits, Redis storage, API key
 or additional paid service. Historical files are reused. Both model builds must
 succeed before publication; regular files replace previous views atomically.
@@ -123,7 +125,7 @@ analysis refresh. The existing team-view endpoint is preserved.
 - Production Heupel receipts on two iOS subscriptions and one Mac; duplicate suppression checked.
 - All five saved preference objects unchanged.
 - 748 application tests pass, including updated dispatch timing/source-limit expectations.
-- Six private-origin tests pass, including authentication-preserving existing routes,
+- Seven private-origin tests pass, including authentication-preserving existing routes,
   fixed insight paths, file bounds and symlink rejection.
 - Type checking and production build pass.
 - Browser checks cover 390px iPhone, 834px iPad and 1440px desktop: all 138 teams,
