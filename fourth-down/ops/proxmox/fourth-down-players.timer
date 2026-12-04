@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh Fourth Down player data twice daily
+[Timer]
+OnCalendar=*-*-* 10,22:15:00 UTC
+Persistent=true
+RandomizedDelaySec=120
+[Install]
+WantedBy=timers.target

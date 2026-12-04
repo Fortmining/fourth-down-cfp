@@ -25,8 +25,8 @@ export default function PlayerStatsPanel({edition,logo,refreshAt,stale,loading}:
  return <section id="players" className={styles.panel} aria-labelledby="players-title">
   <h2 id="players-title">Player statistics</h2>
   {edition&&<>
-   <p className={styles.source}>{edition.season} season · <a href={edition.source}>{edition.through?'Tennessee Athletics':'CollegeFootballData'}</a></p>
-   <p className={styles.source}>Through {edition.through??'game cutoff unavailable'} · Last successful source capture {date(edition.capturedAt)}{refreshAt&&` · Mirror verified ${date(refreshAt)}`}</p>
+   <p className={styles.source}>{edition.season} season · <a href={edition.source}>{edition.source.includes('utsports.com')?'Tennessee Athletics':edition.source.includes('sportsdataverse')?'ESPN via SportsDataverse':'CollegeFootballData'}</a></p>
+   <p className={styles.source}>Through {edition.through??'game cutoff unavailable'} · Last successful source capture {date(edition.capturedAt)}{edition.lastCheckedAt&&` · Source checked ${date(edition.lastCheckedAt)}`}{refreshAt&&` · Mirror verified ${date(refreshAt)}`}</p>
   </>}
   {stale&&<p role="status">Showing saved statistics while the mirror is unavailable.</p>}
   <div className={styles.groups} role="group" aria-label="Stat category">

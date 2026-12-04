@@ -2,22 +2,30 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {chromium,webkit,devices} from 'playwright';
 const base=process.env.TEST_URL,out=process.env.TEST_OUTPUT;
-assert.ok(base&&out&&/^https:\/\/fourth-down-cfp\.vercel\.app$/.test(base),'Explicit production URL and output folder required');
-const catalog=JSON.parse(await fs.readFile('app/data/player-image-catalog-2026.json','utf8'));
-assert.equal(Object.keys(JSON.parse(await fs.readFile('app/data/player-image-permissions.json','utf8')).athletes).length,0);
-await fs.mkdir(out,{recursive:true});
-let next=0;const teams=Object.keys(catalog.teams),api=[];
-await Promise.all(Array.from({length:6},async()=>{while(next<teams.length){const team=teams[next++],r=await fetch(base+'/api/player-images/'+team,{signal:AbortSignal.timeout(20000)});assert.equal(r.status,200,team);const body=await r.json();assert.equal(body.season,catalog.season);assert.equal(body.players.length,catalog.teams[team].players.length);assert.ok(!JSON.stringify(body).includes('/headshots/'));api.push({team,players:body.players.length,status:r.status});}}));
-assert.equal((await fetch(base+'/api/player-images/invalid')).status,404);
-const browsers=[];
+assert.ok(base&&out,'Explicit URL and evidence folder required');await fs.mkdir(out,{recursive:true});
+const four={'George MacIntyre':'5141571','Faizon Brandon':'5158973','Ryan Staub':'4917093','Braylon Staley':'5132629'};
+const reports=[];
+async function decode(locator,id){await locator.scrollIntoViewIfNeeded();await locator.locator('img').evaluate(i=>i.decode());const image=await locator.locator('img').evaluate(i=>({url:i.currentSrc,width:i.naturalWidth,height:i.naturalHeight,headshot:i.dataset.playerHeadshot}));assert.equal(image.headshot,'true');assert.ok(image.width>32&&image.height>32);if(image.url.includes('espncdn.com'))assert.ok(image.url.endsWith('/'+id+'.png'));return image;}
 for(const [device,engine,settings] of [['iphone',webkit,devices['iPhone 13']],['ipad',webkit,devices['iPad (gen 7)']],['desktop',chromium,{viewport:{width:1440,height:1000}}]]){
- const browser=await engine.launch();try{const context=await browser.newContext(settings),page=await context.newPage(),headshots=[],errors=[];
- page.on('request',r=>{if(/\/headshots\//.test(r.url())||r.url().includes('player-image-fixture.example'))headshots.push(r.url());});page.on('pageerror',e=>errors.push(e.message));
- await page.goto(base+'/team/2633#players',{waitUntil:'domcontentloaded',timeout:60000});const panel=page.locator('#players');const card=panel.getByRole('button',{name:/George MacIntyre/});await card.waitFor({timeout:60000});await card.scrollIntoViewIfNeeded();await card.locator('img').evaluate(img=>img.decode());assert.match(await card.locator('img').getAttribute('src'),/teamlogos/);
- await card.click();await page.getByRole('dialog').waitFor();assert.match(await page.getByRole('dialog').locator('img').getAttribute('src'),/teamlogos/);await page.getByRole('button',{name:'Close player profile'}).click();await page.getByRole('dialog').waitFor({state:'detached'});
- const summary=page.locator('summary').filter({hasText:/player roster/});await summary.click();assert.match(await summary.innerText(),new RegExp(String(catalog.teams['2633'].players.length)));
- assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(headshots,[]);assert.deepEqual(errors,[]);
- await panel.screenshot({path:out+'/'+device+'-production-stats.png'});browsers.push({device,logoFallback:true,roster:true,statProfile:true,overflow:false,headshotRequests:0,errors});console.log('Production passed '+device);
+ const browser=await engine.launch();try{
+  const context=await browser.newContext(settings),page=await context.newPage(),errors=[],checked=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(base+'/team/2633#players',{waitUntil:'domcontentloaded',timeout:60000});const panel=page.locator('#players');
+  for(const [name,id] of Object.entries(four)){
+   const card=panel.getByRole('button',{name:new RegExp(name)});await card.waitFor({timeout:60000});
+   await page.waitForFunction(id=>document.querySelector('#players [data-player-id="'+id+'"]'),id,{timeout:30000});
+   checked.push({name,id,...await decode(card,id)});await card.click();const dialog=page.getByRole('dialog');await dialog.waitFor();await decode(dialog,id);await dialog.screenshot({path:out+'/'+device+'-'+id+'-profile.png'});await page.getByRole('button',{name:'Close player profile'}).click();
+  }
+  await panel.screenshot({path:out+'/'+device+'-tennessee-statistics.png'});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.goto(base+'/heisman',{waitUntil:'domcontentloaded'});await page.locator('.heismanCard').nth(9).waitFor({state:'attached',timeout:60000});
+  const heisman=[];for(const art of await page.locator('.heismanPhoto [data-player-id]').all()){const id=await art.getAttribute('data-player-id');heisman.push({id,...await decode(art,id)});}
+  await page.locator('.heismanCard').first().scrollIntoViewIfNeeded();await page.screenshot({path:out+'/'+device+'-heisman.png'});
+  assert.deepEqual(errors,[]);reports.push({device,checked,heisman,errors});console.log('Verified '+device);
  }finally{await browser.close();}
 }
-const result={verifiedAt:new Date().toISOString(),base,apiTeams:api.length,rosterEntries:api.reduce((n,t)=>n+t.players,0),unknownTeam404:true,browsers};await fs.writeFile(out+'/production-results.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
+const browser=await chromium.launch();try{const page=await browser.newPage({viewport:{width:1440,height:1000}});const teams=[];
+ for(const id of (process.env.TEST_QUICK?[]:['248','130','228','52','68','2567'])){
+  await page.goto(base+'/team/'+id+'#players',{waitUntil:'domcontentloaded',timeout:60000});const art=page.locator('#players [data-player-id]').filter({has:page.locator('img[data-player-headshot="true"]')}).first();await art.waitFor({timeout:60000});const pid=await art.getAttribute('data-player-id');await decode(art,pid);await page.locator('#players').screenshot({path:out+'/team-'+id+'.png'});teams.push({team:id,player:pid});
+ }
+ if(!process.env.TEST_QUICK){await page.goto(base+'/game/401862844',{waitUntil:'domcontentloaded',timeout:60000});await page.getByRole('tab',{name:'Players',exact:true}).click();const link=page.locator('.gcPlayerLink').first();await link.waitFor({timeout:60000});const art=link.locator('[data-player-id]'),pid=await art.getAttribute('data-player-id');await decode(art,pid);await page.screenshot({path:out+'/game-center.png'});await link.click();await decode(page.getByRole('dialog').locator('[data-player-id]'),pid);await page.getByRole('dialog').screenshot({path:out+'/game-player-profile.png'});}
+ await fs.writeFile(out+'/production-results.json',JSON.stringify({verifiedAt:new Date().toISOString(),base,reports,teams},null,2));
+}finally{await browser.close();}

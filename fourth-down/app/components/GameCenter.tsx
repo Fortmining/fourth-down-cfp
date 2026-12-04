@@ -27,7 +27,7 @@ export default function GameCenter({ id, fallbackGame, refreshRevision=0 }: {
     id: string;
     fallbackGame?: HeaderGame;refreshRevision?:number;
 }) {
-    const [playerProfile,setPlayerProfile]=useState<{teamId:string;name:string;espnId?:string}|null>(null);
+    const [playerProfile,setPlayerProfile]=useState<{teamId:string;name:string;espnId?:string;headshots?:string[];imageStatus?:string}|null>(null);
     const fieldRef=useRef<HTMLDivElement>(null);
     const [data, setData] = useState<GameCenterData | null>(null), [game, setGame] = useState<HeaderGame | null>(null), [error, setError] = useState(''), [selected, setSelected] = useState<string | null>(null), [observedAt, setObservedAt] = useState<string | null>(null), [tab, setTab] = useState<number>(0);
     const [checkedAt,setCheckedAt]=useState<number|null>(null),[recovering,setRecovering]=useState(false),[sourceCheckedAt,setSourceCheckedAt]=useState<string|null>(null);
@@ -176,7 +176,7 @@ export default function GameCenter({ id, fallbackGame, refreshRevision=0 }: {
             <th scope="col">Player</th>{g.labels.map(l => <th scope="col" key={l}>{l}</th>)}</tr>
             </thead>
             <tbody>{g.players.map(p => <tr key={p.espnId||p.name}>
-                <th scope="row"><button className="gcPlayerLink" onClick={()=>setPlayerProfile({teamId:t.teamId,name:p.name,espnId:p.espnId})}><PlayerArtwork player={p} logo={data.teams.find(team=>team.id===t.teamId)?.logo??undefined}/>{p.name} ↗</button></th>{p.values.map((v, i) => <td key={i}>{v}</td>)}</tr>)}</tbody>
+                <th scope="row"><button className="gcPlayerLink" onClick={()=>setPlayerProfile({teamId:t.teamId,name:p.name,espnId:p.espnId,headshots:p.headshots,imageStatus:p.imageStatus})}><PlayerArtwork player={p} logo={data.teams.find(team=>team.id===t.teamId)?.logo??undefined}/>{p.name} ↗</button></th>{p.values.map((v, i) => <td key={i}>{v}</td>)}</tr>)}</tbody>
             </table>
             </div>)}</section>) : <Empty text="Player statistics are not available yet."/>)}
  </div>

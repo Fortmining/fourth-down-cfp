@@ -1,0 +1,19 @@
+[Unit]
+Description=Fourth Down verified rosters, portraits and official statistics
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+User=root
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/fourth-down-insights/venv/bin/python /opt/fourth-down-insights/refresh-players.py /var/lib/fourth-down-players /var/lib/fourth-down-insights/work/app/data
+ExecStartPost=/opt/fourth-down-insights/publish-players.sh
+TimeoutStartSec=3600
+Nice=15
+CPUQuota=100%
+MemoryMax=256M
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fourth-down-players /srv/pulse-cfbd-read
+PrivateTmp=yes

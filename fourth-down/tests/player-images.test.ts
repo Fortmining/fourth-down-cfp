@@ -4,9 +4,10 @@ import {authorizedPlayerImage,espnHeadshotUrl,playerImageSources,type ImagePermi
 import {identifyStatsPlayers,type PlayerRoster} from '../app/lib/player-identities.ts';
 const grant={url:espnHeadshotUrl('123')!,permissionUrl:'https://example.org/permission',rightsHolder:'Example rights holder',reviewedAt:'2026-01-01',attribution:'Photo credit'};
 
-test('no package license, source URL or athlete ID can enable an unapproved photo',()=>{
+test('confirmed ESPN identities use their exact athlete URL; malformed IDs cannot acquire a photo',()=>{
  assert.equal(authorizedPlayerImage('123'),null);
- assert.deepEqual(playerImageSources('123','team.svg'),['team.svg']);
+ assert.deepEqual(playerImageSources('123','team.svg'),[espnHeadshotUrl('123'),'team.svg']);
+ assert.deepEqual(playerImageSources(undefined,'team.svg'),['team.svg']);
  assert.equal(espnHeadshotUrl('../123'),null);
  assert.equal(espnHeadshotUrl('123?anything'),null);
 });
@@ -29,4 +30,9 @@ test('confirmed CFBD IDs tolerate display-name aliases but cannot cross roster o
  const edition={season:2026,capturedAt:'2026-11-30',source:'test',players:[{id:'123',idProvider:'cfbd' as const,name:'Gio Richardson',groups:{}},{id:'456',idProvider:'cfbd' as const,name:'Giovanni Richardson',groups:{}}]};
  assert.deepEqual(identifyStatsPlayers(edition,roster)!.players.map(p=>p.espnId),['123',undefined]);
  assert.equal(identifyStatsPlayers(edition,{...roster,season:2025})!.players[0].espnId,undefined);
+});
+
+test('official alternatives follow ESPN and precede the final logo',()=>{
+ const official='https://images.sidearmdev.com/resize?url=https%3A%2F%2Futsports.com%2Fimages%2F2026%2Fplayer.jpg';
+ assert.deepEqual(playerImageSources('123','team.svg',{},[official,espnHeadshotUrl('456')!,'http://unsafe/photo.jpg']),[espnHeadshotUrl('123'),official,'team.svg']);
 });

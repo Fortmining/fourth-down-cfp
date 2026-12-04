@@ -1,11 +1,12 @@
 'use client';
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
+import PlayerArtwork from './PlayerArtwork';
 import type {HeismanData,Contender} from '../lib/insights-types';
 import {TeamLogo,RankChange,editionDate} from './PowerRankings';
 import './insights.css';
 type Packet=Omit<HeismanData,'snapshots'>&{snapshots:{asOf:string;through:string}[];refreshStatus:string};
-function Photo({player}:{player:Contender}){const [failed,setFailed]=useState(false);return <div className="heismanPhoto">{player.headshot&&!failed?<img src={player.headshot} alt={player.name} width="140" height="102" loading="lazy" onError={()=>setFailed(true)}/>:<span aria-label="Headshot unavailable">{player.name.split(' ').map(n=>n[0]).slice(0,2).join('')}</span>}<TeamLogo id={player.teamId}/></div>;}
+function Photo({player}:{player:Contender}){return <div className="heismanPhoto"><PlayerArtwork player={{name:player.name,espnId:player.id,headshots:player.headshots,imageStatus:player.imageStatus}} logo={`https://a.espncdn.com/i/teamlogos/ncaa/500/${player.teamId}.png`} hero/><TeamLogo id={player.teamId}/></div>;}
 function stats(p:Contender){const s=p.stats;if(p.position==='QB')return [['PASS YDS',s.passingYards],['PASS TD',s.passingTouchdowns],['INT',s.interceptions],['RUSH TD',s.rushingTouchdowns]] as const;if(['RB','FB'].includes(p.position))return [['RUSH YDS',s.rushingYards],['RUSH TD',s.rushingTouchdowns],['REC YDS',s.receivingYards],['YDS / CARRY',s.rushingAttempts?s.rushingYards/s.rushingAttempts:0]] as const;if(['WR','TE'].includes(p.position))return [['REC',s.receptions],['REC YDS',s.receivingYards],['REC TD',s.receivingTouchdowns],['YDS / REC',s.receptions?s.receivingYards/s.receptions:0]] as const;return [['TACKLES',s.totalTackles],['SACKS',s.sacks],['TFL',s.tacklesForLoss],['INT',s.defensiveInterceptions||0]] as const;}
 export default function HeismanRace(){
  const [packet,setPacket]=useState<Packet|null>(null),[edition,setEdition]=useState(''),[error,setError]=useState('');

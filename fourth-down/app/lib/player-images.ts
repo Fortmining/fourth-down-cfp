@@ -5,7 +5,8 @@ export type ImagePermissions=Record<string,ImagePermission>;
 const grants:ImagePermissions=permissions.athletes;
 
 // Same ESPN athlete-ID URL convention used by SportsDataverse sdvplot-js.
-// Building a URL is not a permission grant. Never render it without a reviewed record.
+// Callers supply ESPN identities from a provider roster or a verified stats crosswalk.
+// School-local IDs and name-only matches must never reach this URL builder.
 export function espnHeadshotUrl(espnId:string):string|null {
  return /^[1-9]\d{0,11}$/.test(espnId)?`https://a.espncdn.com/i/headshots/college-football/players/full/${espnId}.png`:null;
 }
@@ -19,7 +20,16 @@ export function authorizedPlayerImage(espnId?:string,registry:ImagePermissions=g
  try{const u=new URL(grant.url);if(u.hostname.endsWith('espncdn.com')&&grant.url!==espnHeadshotUrl(espnId))return null;}catch{return null;}
  return grant;
 }
-export function playerImageSources(espnId?:string,logo?:string,registry:ImagePermissions=grants){
- const permission=authorizedPlayerImage(espnId,registry);
- return [...new Set([permission?.url,logo].filter((s):s is string=>!!s))];
+export function safePlayerHeadshot(url:string,espnId:string){
+ if(!https(url))return false;
+ const u=new URL(url);
+ if(u.hostname.endsWith('espncdn.com'))return url===espnHeadshotUrl(espnId);
+ // Official alternatives are admitted by the server-side roster collector only.
+ return u.hostname==='images.sidearmdev.com'||(u.hostname.endsWith('.cloudfront.net')&&u.pathname.startsWith('/sidearm.nextgen.sites/'))||u.hostname.endsWith('.sidearmsports.com');
+}
+export function playerImageSources(espnId?:string,logo?:string,registry:ImagePermissions=grants,alternatives:readonly string[]=[],skipEspn=false){
+ if(!espnId||!espnHeadshotUrl(espnId))return logo?[logo]:[];
+ const manual=authorizedPlayerImage(espnId,registry);
+ const candidates=[skipEspn?undefined:espnHeadshotUrl(espnId)!,manual?.url,...alternatives.filter(url=>safePlayerHeadshot(url,espnId)),logo];
+ return [...new Set(candidates.filter((s):s is string=>!!s))];
 }

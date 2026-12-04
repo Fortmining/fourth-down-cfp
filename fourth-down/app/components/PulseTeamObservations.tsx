@@ -35,7 +35,7 @@ export default function PulseTeamObservations({desk,team,setTeam,audience,hideTe
  const [opponent,setOpponent]=useState('');
  const primary=useTeamObservation(selected);
  const roster=usePlayerRoster(desk==='team'?selected:'');
- const stats=identifyStatsPlayers(playerEdition(selected,primary?.data?.playerStats),roster);
+ const stats=identifyStatsPlayers(roster?.statistics??playerEdition(selected,primary?.data?.playerStats),roster);
  const comparison=useTeamObservation(desk==='team'&&opponent!==selected?opponent:'');
  const data=primary?.data;
  const recruiting=desk==='signing'||desk==='recruiting';
@@ -109,7 +109,7 @@ function StatLine({team,data}:{team:string;data?:Data|null}){
 export function TeamPlayerLeaders({team,logo}:{team:string;logo?:string}){
  const packet=useTeamObservation(team);
  const roster=usePlayerRoster(team);
- const edition=identifyStatsPlayers(playerEdition(team,packet?.data?.playerStats),roster);
+ const edition=identifyStatsPlayers(roster?.statistics??playerEdition(team,packet?.data?.playerStats),roster);
  return <><PlayerStatsPanel key={team} edition={edition} logo={logo} loading={!packet}
   stale={edition?.through?false:packet?.stale} refreshAt={edition?.through?undefined:packet?.refreshAt}/><PlayerRosterPanel key={team+':roster'} roster={roster} logo={logo}/></>;
 }

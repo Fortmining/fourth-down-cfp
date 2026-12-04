@@ -1,7 +1,17 @@
 import unittest,tempfile,os,json
 from pathlib import Path
-from team_views_http import read_insight,read_national,INSIGHT_PATH
+from team_views_http import read_insight,read_national,INSIGHT_PATH,PLAYER_PATH,read_players
 class InsightTests(unittest.TestCase):
+ def test_player_resources_are_bounded_and_exact(self):
+  for target in ['/v1/teams/0?players=2633','/v1/teams/0?players=index','/v1/teams/0?players=coverage']:self.assertIsNotNone(PLAYER_PATH.fullmatch(target))
+  for target in ['/v1/teams/1?players=index','/v1/teams/0?players=../secret','/v1/teams/0?players=index&x=1']:self.assertIsNone(PLAYER_PATH.fullmatch(target))
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d)/'players-2633.json';p.write_text(json.dumps({'season':2026,'capturedAt':'2026-12-04','players':[]}));fd=os.open(d,os.O_RDONLY|os.O_DIRECTORY)
+   try:
+    self.assertTrue(read_players(fd,'2633'))
+    p.unlink();p.symlink_to('/etc/hosts')
+    with self.assertRaises(OSError):read_players(fd,'2633')
+   finally:os.close(fd)
  def test_fixed_routes_only(self):
   for path in ['/v1/insights/power','/v1/insights/heisman']:self.assertIsNotNone(INSIGHT_PATH.fullmatch(path))
   for path in ['/v1/insights/../power','/v1/insights/power?x=1','//v1/insights/power','/v1/insights/roster']:self.assertIsNone(INSIGHT_PATH.fullmatch(path))

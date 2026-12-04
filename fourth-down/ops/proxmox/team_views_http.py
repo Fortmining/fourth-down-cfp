@@ -14,6 +14,7 @@ import threading
 LIMIT = 24 * 1024
 INSIGHT_PATH = re.compile(r'/v1/insights/(power|heisman)', re.ASCII)
 INSIGHT_LIMIT = 1024 * 1024
+PLAYER_PATH = re.compile(r'/v1/teams/0\?players=([0-9]{1,12}|index|coverage)', re.ASCII)
 TEAM_PATH = re.compile(r'/v1/teams/([0-9]{1,12})', re.ASCII)
 SOURCES = frozenset(('CollegeFootballData API', 'CFBD via cfbfastR annual roster export'))
 WORD = lambda v: isinstance(v, str) and len(v) <= 160
@@ -108,6 +109,20 @@ def read_insight(directory, kind):
     return body
 
 
+def read_players(directory, key):
+    limit = 8 * 1024 * 1024 if key == 'index' else 512 * 1024
+    fd = os.open('players-' + key + '.json', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    with os.fdopen(fd, 'rb') as stream:
+        meta = os.fstat(stream.fileno())
+        if not stat.S_ISREG(meta.st_mode) or not 0 < meta.st_size <= limit:
+            raise ValueError('Player size or type')
+        body = stream.read(limit + 1)
+    p = json.loads(body, object_pairs_hook=unique_object)
+    if p.get('season') != 2026 or not isinstance(p.get('capturedAt'), str):
+        raise ValueError('Player schema')
+    return body
+
+
 def read_national(directory):
     # Team resource 0 is the national aggregate, never an individual FBS team.
     # It uses the existing authenticated /v1/teams route admitted by the tunnel.
@@ -183,7 +198,8 @@ class Handler(BaseHTTPRequestHandler):
         target = self.requestline.split()[1]
         match = TEAM_PATH.fullmatch(target)
         insight = INSIGHT_PATH.fullmatch(target)
-        if not match and not insight:
+        player = PLAYER_PATH.fullmatch(target)
+        if not match and not insight and not player:
             self.reply(404)
             return
         credentials = self.headers.get_all('Authorization', [])
@@ -191,11 +207,14 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(401, **{'WWW-Authenticate': 'Bearer'})
             return
         team = match[1] if match else None
+        if player and player[1] not in ('index', 'coverage') and player[1] not in settings['teams']:
+            self.reply(404)
+            return
         if team and team != '0' and team not in settings['teams']:
             self.reply(404)
             return
         try:
-            body = read_national(settings['directory']) if team == '0' else read_insight(settings['directory'], insight[1]) if insight else read_view(settings['directory'], team)
+            body = read_players(settings['directory'], player[1]) if player else (read_national(settings['directory']) if team == '0' else read_insight(settings['directory'], insight[1]) if insight else read_view(settings['directory'], team))
         except FileNotFoundError:
             self.reply(404)
             return

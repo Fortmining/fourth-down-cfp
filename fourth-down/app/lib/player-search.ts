@@ -1,4 +1,4 @@
-export type SearchPlayer={espnId:string;name:string;jersey:string|null;position:string|null;teamId:string;teamName:string;conference:string};
+export type SearchPlayer={espnId:string;name:string;headshots?:string[];imageStatus?:string;jersey:string|null;position:string|null;teamId:string;teamName:string;conference:string};
 const fold=(value:string)=>value.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 export function searchPlayers(players:SearchPlayer[],query:string,team:string,offset=0){
  const terms=fold(query.trim().slice(0,80)).split(/\s+/).filter(Boolean);

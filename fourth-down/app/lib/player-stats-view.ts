@@ -1,8 +1,8 @@
 import tennessee from '../data/tennessee-player-stats-2026.json' with {type:'json'};
 import {playerImageSources} from './player-images.ts';
 export type PlayerMetric = {label:string;value:number};
-export type StatsPlayer = {id:string;name:string;idProvider?:'cfbd';position?:string|null;jersey?:string|null;profileUrl?:string;espnId?:string;groups:Record<string,PlayerMetric[]|undefined>};
-export type PlayerStatEdition = {season:number;through?:string;capturedAt:string;source:string;players:StatsPlayer[]};
+export type StatsPlayer = {id:string;name:string;idProvider?:'cfbd';position?:string|null;jersey?:string|null;profileUrl?:string;espnId?:string;headshots?:string[];imageStatus?:string;groups:Record<string,PlayerMetric[]|undefined>};
+export type PlayerStatEdition = {season:number;through?:string;capturedAt:string;lastCheckedAt?:string;source:string;players:StatsPlayer[]};
 
 export function normalizeCfbdLeaders(leaders:readonly {id:string;name:string;category:string;yards:number}[]):StatsPlayer[] {
  const players=new Map<string,StatsPlayer>();

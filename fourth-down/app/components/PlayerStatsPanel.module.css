@@ -27,3 +27,5 @@ dialog.dialog { width: min(440px,calc(100vw - 24px)); max-height: min(78dvh,620p
 .imageCredit { font-size: .6rem; max-width: 72px; overflow-wrap: anywhere; }
 .panel > summary { min-height: 44px; padding-block: .6rem; cursor: pointer; }
 .panel > button { min-height: 44px; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--panel); color: var(--ink); }
+
+.heroArtwork .art{width:100%;height:100%;border:0;border-radius:0;background:transparent}.heroArtwork .art img{object-position:bottom}.heroArtwork{max-width:100%}

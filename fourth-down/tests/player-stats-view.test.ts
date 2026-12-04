@@ -27,9 +27,9 @@ test('CFBD keeps stable player identities across groups and has no invented defe
  assert.equal(edition.through,undefined);
 });
 
-test('artwork uses cleared portraits, team art, then initials when no image remains',()=>{
+test('artwork uses verified identities, then team art and initials',()=>{
  const george=playerEdition('2633')!.players.find(player=>player.name==='George MacIntyre')!;
  assert.deepEqual(playerArtwork(george,'team.svg'),['team.svg']);
  assert.deepEqual(playerArtwork(george),[]);
- assert.deepEqual(playerArtwork({...george,espnId:'123456'},'team.svg'),['team.svg']);
+ assert.deepEqual(playerArtwork({...george,espnId:'123456'},'team.svg'),['https://a.espncdn.com/i/headshots/college-football/players/full/123456.png','team.svg']);
 });

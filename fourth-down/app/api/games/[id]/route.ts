@@ -1,3 +1,4 @@
+import {playerRoster} from '../../../lib/players-reader';
 import {unstable_cache} from 'next/cache';
 import {watchDestination} from '../../../lib/game-extras';
 import {normalizeGameCenter} from '../../../lib/game-center';
@@ -18,7 +19,8 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
   if(String(header?.id)!==id||header.season?.year!==2026)throw Error('Unverified game');
   const c=header.competitions?.[0];const game=normalizeTeamGame({...header,date:c?.date});
   if(!game)throw Error('Game unavailable');
-  const center=normalizeGameCenter(raw);const period=Number.isInteger(c?.status?.period)?c.status.period:center.drives.flatMap(d=>d.plays).at(-1)?.period??null;
+  const center=normalizeGameCenter(raw);
+  await Promise.all(center.playerStats.map(async t=>{const roster=await playerRoster(t.teamId);for(const g of t.groups)for(const p of g.players){const a=roster?.players.find(a=>a.espnId===p.espnId&&a.name===p.name);if(a){p.headshots=a.headshots;p.imageStatus=a.imageStatus;}}}));const period=Number.isInteger(c?.status?.period)?c.status.period:center.drives.flatMap(d=>d.plays).at(-1)?.period??null;
   return NextResponse.json({sourceCheckedAt:verified?.sourceCheckedAt||null,progress:{period},game,watch:watchDestination(Array.isArray(header.links)?header.links:[],game.broadcast??''),center,observedAt:new Date().toISOString()},{headers:{'Cache-Control':recovery?'public, s-maxage=10, stale-while-revalidate=5':game.status==='post'?'public, s-maxage=300, stale-while-revalidate=60':'public, s-maxage=10, stale-while-revalidate=5'}});
  }catch{return NextResponse.json({error:'Game details unavailable. Please retry.'},{status:503,headers:{'Cache-Control':'no-store'}});}
 }
