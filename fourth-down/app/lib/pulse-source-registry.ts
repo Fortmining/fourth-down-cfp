@@ -57,8 +57,8 @@ const officialFootball = [
  ['oregon','Oregon Athletics','goducks.com','2483'],
 ];
 for(const [slug,name,host,team] of officialFootball){
- const enabled=publicSportsRssEnabled(),id='official-'+slug,endpoint='https://'+host+'/rss?path=football';
- baseline.push({id,name,home:'https://'+host+'/sports/football',hosts:[host,'www.'+host],ownershipEvidence:endpoint,permissionEvidence:endpoint,permission:enabled?'owner-authorized':'pending',connected:enabled,minimumPollMinutes:15});
+ const enabled=publicSportsRssEnabled(),id='official-'+slug,endpoint='https://'+host+'/api/v2/rss/xml?path=football';
+ baseline.push({id,name,home:'https://'+host+'/sports/football',hosts:[host,'www.'+host],ownershipEvidence:endpoint,permissionEvidence:endpoint,permission:enabled?'owner-authorized':'pending',connected:enabled,minimumPollMinutes:5});
  settings[id]={adapter:'rss',endpoint,scope:'college-football',competition:'fbs',teamIds:[team],metadataOnly:true,maxBytes:256*1024,availability:enabled?'enabled':'permission-needed',verifiedAt:'2026-12-04',limitations:'Official university football feed. Original headline, date, source credit and link only; no article crawling, bodies or images.'};
 }
 export const pulseSources:PulseSource[]=baseline.map((s):PulseSource=>{const p=settings[s.id]||{};const ids=p.teamIds||[];return {...s,adapter:s.id.includes('youtube')?'youtube':'rss',endpoint:null,teamIds:ids,conferenceIds:[...new Set(ids.map(id=>pulseTeams.find(t=>t.id===id)?.conference).filter((c):c is string=>!!c))],scope:'broad',metadataOnly:true,maxBytes:128*1024,availability:s.permission==='pending'?'permission-needed':'credentials-needed',limitations:'Connection and reuse conditions unresolved; ingestion disabled.',verifiedAt:null,...p};});
