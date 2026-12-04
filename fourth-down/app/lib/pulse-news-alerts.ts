@@ -1,3 +1,4 @@
+import {pulseSource} from './pulse-source-registry.ts';
 import {matchFbsPrograms} from './pulse-teams.ts';
 import {createHash} from 'node:crypto';
 import type {AlertEvent} from './alerts.ts';
@@ -6,6 +7,9 @@ import type {OfficialAvailability} from './sec-availability.ts';
 import type {PulseNewsType} from './pulse-news-preferences.ts';
 
 const WINDOW = 2 * 3600_000;
+const AWARD_WINDOW = 48 * 3600_000;
+const AWARD = /\b(?:coach|player|newcomer|freshman|defensive|offensive) of the (?:year|week)\b|\b(?:all[ -](?:sec|acc|big ten|big 12|conference|american)|heisman|(?:award|trophy) (?:winner|finalist|semifinalist)|(?:wins?|earns?|receives?|named|tabbed).*(?:award|honou?r))\b/i;
+const AWARD_CONFIRMATION = /\b(?:named|tabbed|wins?|earns?|receives?|announced|selected|honou?red|finalists?|semifinalists?|selections?|teams? announced)\b/i;
 const REPORTERS = new Set(['espn-ncf', 'yahoo-cfb', 'fox-cfb', 'ncaa-fbs', 'cbs-cfb', 'nbc-cfb']);
 const SPECULATION = /\b(could|might|may|rumor|rumour|expected to|target(?:s|ing)?|closing in|preview|prediction|what if|what we know|latest on|injury report)\b|\?/i;
 const RECRUITING = /\b(transfer portal|recruit(?:ing)?|decommit(?:s|ted)?|signing day|five-star|four-star)\b/i;
@@ -66,11 +70,12 @@ export function pulseNewsEvents(packet: NewsPacket, now: number, official: Offic
   if(diagnostics){diagnostics.input=packet.items.length;diagnostics.events=0;diagnostics.rejected={};}
   const officialPlayers = new Map(official.map(row=>[row.teamId+':'+pulsePersonKey(row.player),row]));
   const add = (type: PulseNewsType, subject: string, status: string, teamIds: string[], title: string, body: string, url: string, at: number) => {
-    if (!Number.isFinite(at) || at > now || at <= now-WINDOW) return;
+    const lifetime=subject.startsWith('honor:')?AWARD_WINDOW:WINDOW;
+    if (!Number.isFinite(at) || at > now || at <= now-lifetime) return;
     const id = 'pulse-news:'+digest(JSON.stringify([type,teamIds,subject,status]));
     const old = events.get(id);
     if (!old || (url.startsWith('/team/') && !old.url.startsWith('/team/')) ||
-        (url.startsWith('/team/')===old.url.startsWith('/team/') && at < old.observedAt)) events.set(id,{id,types:[type],teamIds,title,body,url,observedAt:at,expiresAt:at+WINDOW});
+        (url.startsWith('/team/')===old.url.startsWith('/team/') && at < old.observedAt)) events.set(id,{id,types:[type],teamIds,title,body,url,observedAt:at,expiresAt:at+lifetime});
   };
   const previouslyUnavailable = new Set(previous.filter(row=>row.status!=='available')
     .map(row=>row.matchup+':'+row.teamId+':'+pulsePersonKey(row.player)));
@@ -84,10 +89,10 @@ export function pulseNewsEvents(packet: NewsPacket, now: number, official: Offic
 
   if (packet.mode !== 'live' && packet.mode !== 'captured') return [...events.values()];
   for (const item of packet.items) {
-    if (!REPORTERS.has(item.sourceId) || item.fixture || item.privateReview || item.state==='conflicted' ||
+    if ((!REPORTERS.has(item.sourceId) && !item.sourceId.startsWith('official-')) || (item.sourceId.startsWith('official-') && !pulseSource(item.sourceId)?.connected) || item.fixture || item.privateReview || item.state==='conflicted' ||
         item.state==='retracted' || item.kind!=='news' || item.contentEvidence?.resourceType!=='article' || !item.publishedAt){reject('source-or-content-gate');continue;}
     const at = Date.parse(item.publishedAt);
-    if (!Number.isFinite(at) || at > now || at <= now-WINDOW){reject('outside-news-window');continue;}
+    if (!Number.isFinite(at) || at > now || at <= now-(AWARD.test(item.title)?AWARD_WINDOW:WINDOW)){reject('outside-news-window');continue;}
     const headline = item.title.replace(/^(?:sources?|report|breaking):\s*/i,'').replace(/[‘’]/g,"'");
     if (SPECULATION.test(headline)){reject('speculation');continue;}
     const eventCount=events.size;
@@ -101,7 +106,14 @@ export function pulseNewsEvents(packet: NewsPacket, now: number, official: Offic
     const roster = ROSTER_CHANGE.exec(headline);
     const portal = PORTAL_CHANGE.exec(headline);
     const coach = coachingChange(headline);
-    if (RECRUITING.test(headline) || portal) {
+    if (AWARD.test(headline) && AWARD_CONFIRMATION.test(headline)) {
+      const national=/\bheisman\b|national.*(?:award|player|coach)|(?:maxwell|walter camp|bednarik|biletnikoff|doak walker|outland|thorpe|butkus|lombardi)\b/i.test(headline);
+      const stage=/\bsemifinalists?\b/i.test(headline)?'semifinalist':/\bfinalists?\b/i.test(headline)?'finalist':'announced';
+      // The canonical publisher URL survives feed corrections and repeat polling.
+      // A combined announcement stays one notification, including All-Conference teams.
+      const subject='honor:'+new Date(at).getUTCFullYear()+':'+digest(item.url);
+      if(teamIds.length || national)add(national?'newsNational':'newsTeam',subject,stage,teamIds,item.title,cite('Confirmed award announcement'),location,at);
+    } else if (RECRUITING.test(headline) || portal) {
       if (portal && teamIds.length === 1) add('newsRecruiting',person(portal[1],item),pulsePersonKey(portal[2]),teamIds,item.title,cite('Recruiting or portal report'),location,at);
     } else if (player && reportedAvailability && teamIds.length === 1) {
       const name = namedOfficial ? pulsePersonKey(namedOfficial.player) : person(player[1],item);
@@ -126,6 +138,7 @@ export function pulseNewsEvents(packet: NewsPacket, now: number, official: Offic
         if(event.teamIds[0]===coach.teamIds[0] && event.id==='pulse-news:'+digest(JSON.stringify(['newsTeam',coach.teamIds,coach.subject,coach.status]))) event.types=['newsTeam','newsNational'];
       }
     } else {
+      if(teamIds.length && /\b(?:announces?|unveils?|confirms?|names?|extends?|renews?)\b/i.test(headline) && /\b(?:head coach|contract|stadium|bowl|conference move|football program|schedule|retirement|suspension)\b/i.test(headline))add('newsTeam','announcement:'+digest(item.url),'confirmed',teamIds,item.title,cite('Team announcement'),location,at);
       const national = NATIONAL.find(topic=>topic.pattern.test(headline));
       if (national) add('newsNational',national.subject,'announcement',[],item.title,cite('National report'),location,at);
     }

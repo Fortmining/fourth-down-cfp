@@ -1,4 +1,3 @@
-import {after} from 'next/server';
 import type {AlertEvent,AlertFeed} from './alerts';
 import {readHttpTeam} from './cfbd-http-reader';
 import {newsPacket} from './news-pulse-service';
@@ -9,20 +8,22 @@ import {redis} from './push-store';
 const KEY = 'fd:pulse-news:v1:';
 // A changed classifier must run once after rollout even if the previous build
 // still owns its refresh timer. The events and delivery identities stay shared.
-const CHECK_KEY = KEY+'check:coaching-v2';
+const CHECK_KEY = KEY+'check:awards-v1';
 type SecSnapshot = {rows: OfficialAvailability[]; previous: OfficialAvailability[]; leaders: string[]};
 
 export async function loadPulseNewsAlerts(feed: AlertFeed, now: number): Promise<AlertEvent[]> {
   if (process.env.VERCEL_ENV !== 'production' && process.env.FOURTH_DOWN_PULSE_NEWS_PUSH !== 'isolated-preview-v1') return [];
   const cached = await redis('GET',KEY+'events');
-  if (await redis('SET',CHECK_KEY,'1','NX','EX',900)) {
-    after(()=>refreshPulseNews(feed,now).catch(async()=>{
+  if (await redis('SET',CHECK_KEY,'1','NX','EX',600)) {
+    try { return await refreshPulseNews(feed,now); }
+    catch {
       console.error('Pulse news pipeline refresh failed');
-      await redis('SET',KEY+'health',JSON.stringify({at:new Date().toISOString(),status:'refresh-failed'}),'EX',86400).catch(()=>{});
+      const old=JSON.parse(await redis('GET',KEY+'health').catch(()=>null)||'null');
+      await redis('SET',KEY+'health',JSON.stringify({...old,at:new Date().toISOString(),status:'refresh-failed'}),'EX',86400).catch(()=>{});
       await redis('DEL',CHECK_KEY).catch(()=>{});
-    }));
+    }
   }
-  return cached ? JSON.parse(cached) : [];
+  return (cached ? JSON.parse(cached) : []).filter((event:AlertEvent)=>event.expiresAt!>now);
 }
 
 async function refreshPulseNews(feed: AlertFeed, now: number) {
@@ -31,15 +32,19 @@ async function refreshPulseNews(feed: AlertFeed, now: number) {
     return kickoff >= now-5*3600_000 && kickoff <= now+72*3600_000 &&
       game.teams.length===2 && game.teams.every(team=>hasSecAvailability(team.id));
   });
-  const packetPromise = newsPacket();
+  const packetPromise = newsPacket(true);
   const officialPromise = hasSecGame ? loadSecSnapshot(feed.season,now) : Promise.resolve(null);
   const [packet, official] = await Promise.all([packetPromise,officialPromise]);
   const classification:PulseClassification={input:0,rejected:{},events:0};
   const events = pulseNewsEvents(packet,now,official?.rows,new Set(official?.leaders),official?.previous,classification);
   await redis('SET',KEY+'events',JSON.stringify(events),'EX',7200);
-  const status=packet.mode==='live'||packet.mode==='captured'?'ok':'source-unavailable';
-  await redis('SET',KEY+'health',JSON.stringify({at:new Date(now).toISOString(),status,mode:packet.mode,...classification}),'EX',86400);
-  if(status!=='ok')console.error('Pulse news source unavailable');
+  const old=JSON.parse(await redis('GET',KEY+'health')||'null');
+  const sources=(packet.freshness||[]).filter(source=>source.sourceId);
+  const successful=sources.filter(source=>source.status==='checked'&&source.lastSuccessAt&&now-Date.parse(source.lastSuccessAt)<2*3600_000);
+  const status=successful.length?(sources.some(source=>source.status==='unavailable')?'partial':'ok'):'source-unavailable';
+  await redis('SET',KEY+'health',JSON.stringify({at:new Date(now).toISOString(),lastSuccessAt:successful.length?new Date(now).toISOString():old?.lastSuccessAt??null,status,mode:packet.mode,sources,...classification}),'EX',7*86400);
+  if(status==='source-unavailable')console.error('Pulse news source unavailable');
+  return events;
 }
 
 async function loadSecSnapshot(season: number|null, now: number): Promise<SecSnapshot|null> {

@@ -45,6 +45,22 @@ for(const s of publisherFeeds){
  baseline.push({id:s.id,name:s.name,home:s.home,hosts:[s.host],ownershipEvidence:s.evidence,permissionEvidence:s.terms,permission:enabled?'granted':'pending',connected:enabled,minimumPollMinutes:60,imageHosts:s.images,feedPreview:true,logo:s.logo});
  settings[s.id]={adapter:'rss',endpoint:s.endpoint,scope:'college-football',competition:'fbs',metadataOnly:true,...(s.id==='yahoo-cfb'?{metadataPrefix:true,maxBytes:512*1024}:{maxBytes:256*1024}),availability:enabled?'enabled':'permission-needed',verifiedAt:'2026-11-27',limitations:s.id==='yahoo-cfb'?'Official Yahoo RSS terms permit unmodified feed content with source attribution and full-article links; no inserted advertising. First ten complete items only, hourly; no article bodies or crawling. Uses the first eligible publisher-supplied feed photo; no article-body display or article-page requests.':s.id==='fox-cfb'?'Official feed permits attributed, non-commercial use by individuals/nonprofits. Supplied headline, bounded teaser and feed thumbnail only. No article crawling.':'Official feed is reachable, but in-app redistribution rights are unconfirmed. Not connected; no automatic requests, excerpts or images displayed.'};
 }
+// Official football RSS: source-owned headlines, dates and links only.
+// Explicit owner request for the private family app; no copied article bodies or photos.
+const officialFootball = [
+ ['tennessee','Tennessee Athletics','utsports.com','2633'],
+ ['alabama','Alabama Athletics','rolltide.com','333'],
+ ['georgia','Georgia Athletics','georgiadogs.com','61'],
+ ['texas','Texas Athletics','texaslonghorns.com','251'],
+ ['ohio-state','Ohio State Athletics','ohiostatebuckeyes.com','194'],
+ ['michigan','Michigan Athletics','mgoblue.com','130'],
+ ['oregon','Oregon Athletics','goducks.com','2483'],
+];
+for(const [slug,name,host,team] of officialFootball){
+ const enabled=publicSportsRssEnabled(),id='official-'+slug,endpoint='https://'+host+'/rss?path=football';
+ baseline.push({id,name,home:'https://'+host+'/sports/football',hosts:[host,'www.'+host],ownershipEvidence:endpoint,permissionEvidence:endpoint,permission:enabled?'owner-authorized':'pending',connected:enabled,minimumPollMinutes:15});
+ settings[id]={adapter:'rss',endpoint,scope:'college-football',competition:'fbs',teamIds:[team],metadataOnly:true,maxBytes:256*1024,availability:enabled?'enabled':'permission-needed',verifiedAt:'2026-12-04',limitations:'Official university football feed. Original headline, date, source credit and link only; no article crawling, bodies or images.'};
+}
 export const pulseSources:PulseSource[]=baseline.map((s):PulseSource=>{const p=settings[s.id]||{};const ids=p.teamIds||[];return {...s,adapter:s.id.includes('youtube')?'youtube':'rss',endpoint:null,teamIds:ids,conferenceIds:[...new Set(ids.map(id=>pulseTeams.find(t=>t.id===id)?.conference).filter((c):c is string=>!!c))],scope:'broad',metadataOnly:true,maxBytes:128*1024,availability:s.permission==='pending'?'permission-needed':'credentials-needed',limitations:'Connection and reuse conditions unresolved; ingestion disabled.',verifiedAt:null,...p};});
 for(const c of pulseChannels)pulseSources.push({id:c.id,name:c.name+' · YouTube',home:c.url,hosts:['www.youtube.com'],imageHosts:['i.ytimg.com'],ownershipEvidence:c.evidence,permissionEvidence:'https://developers.google.com/youtube/terms/developer-policies',permission:channelReady(c)?'granted':'documented-api',connected:channelReady(c),minimumPollMinutes:60,adapter:'youtube',endpoint:null,teamIds:c.teamIds,conferenceIds:c.conferenceIds,scope:'broad',metadataOnly:true,maxBytes:128*1024,availability:channelReady(c)?'enabled':'credentials-needed',limitations:'Official publisher link verified. Channel/playlist IDs, API policy review, explicit quota and approved key still required; no live coverage claimed.',verifiedAt:c.verifiedAt});
 export function pulseSource(id:string){return pulseSources.find(s=>s.id===id);}

@@ -126,7 +126,7 @@ export async function GET(request:Request) {
   // infer readiness from provider acceptance, a test, CFP receipt or its age alone.
   let pulseReadinessAudited=previousRun?.pulseReadinessAudited===true;
   const provenNewsWorkers=new Set<string>();
-  if(!pulseReadinessAudited)try{
+  if(!pulseReadinessAudited||periodicAudit)try{
    const evidence=await redis('HGETALL','fd:v05:verified-types');
    for(let i=0;i<evidence.length;i+=2)if(pulseNewsTypes.includes(evidence[i])){
     const proof=JSON.parse(evidence[i+1]);
@@ -139,6 +139,15 @@ export async function GET(request:Request) {
    const [next,items]=await redis('HSCAN',SUBS,cursor,'COUNT',100);cursor=next;
    for(let i=0;i<items.length;i+=2){
     let record=JSON.parse(items[i+1]) as SavedSubscription;scanned++;const deliveredGames=new Set<string>();
+    if(!record.pulseNewsReady){
+     // Authenticated receipts/reports from these shipped builds prove this device
+     // runs the same news-capable selection code, without changing its preferences.
+     const report=JSON.parse(await redis('GET',`fd:v06:device-report:${record.id}`)||'null');
+     const audit=await redis('LRANGE',`fd:v06:audit:${record.id}`,0,199);
+     const builds=new Set(['game-push-diag-20261031','pulse-renewal-20261130','push-storage-retry-20261201']);
+     const proof=report?.subscriptionKeysMatch===true&&report?.workerEvidence?.settingsPresent===true&&builds.has(report?.workerEvidence?.workerBuild)||audit.some((raw:string)=>{const entry=JSON.parse(raw);return entry.kind==='browser-displayed'&&builds.has(entry.workerBuild);});
+     if(proof)provenNewsWorkers.add(record.id.slice(0,12));
+    }
     if(!record.pulseNewsReady&&provenNewsWorkers.has(record.id.slice(0,12))){
      const ready={...record,pulseNewsReady:true};
      const changed=await redis('EVAL',"if redis.call('hget',KEYS[1],ARGV[1]) == ARGV[2] then redis.call('hset',KEYS[1],ARGV[1],ARGV[3]); return 1 else return 0 end",1,SUBS,record.id,JSON.stringify(record),JSON.stringify(ready));
