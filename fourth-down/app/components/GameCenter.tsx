@@ -5,7 +5,7 @@ import GameProbability from './GameProbability';
 import AccessibleDialog from './AccessibleDialog';
 import { useEffect, useState, useRef } from 'react';
 import {isOlderGamePacket} from '../lib/gamecast-freshness';
-import { subscribeLiveRefresh } from '../lib/live-refresh';
+import {gamecastPolicy} from '../lib/gamecast-policy';
 import type { GameCenterData, FieldPlay, FieldBranding } from '../lib/game-center';
 import './game-center.css';
 import {fieldX,fieldMotionPath} from '../lib/gamecast-field';
@@ -31,14 +31,17 @@ export default function GameCenter({ id, fallbackGame, refreshRevision=0 }: {
     const fieldRef=useRef<HTMLDivElement>(null);
     const [data, setData] = useState<GameCenterData | null>(null), [game, setGame] = useState<HeaderGame | null>(null), [error, setError] = useState(''), [selected, setSelected] = useState<string | null>(null), [observedAt, setObservedAt] = useState<string | null>(null), [tab, setTab] = useState<number>(0);
     const [checkedAt,setCheckedAt]=useState<number|null>(null),[recovering,setRecovering]=useState(false),[sourceCheckedAt,setSourceCheckedAt]=useState<string|null>(null);
+    const fallbackRef=useRef(fallbackGame);
+    useEffect(()=>{fallbackRef.current=fallbackGame;},[fallbackGame]);
     useEffect(() => {
       let running=false,completed=false,failures=0,lastRecovery=0,lastSuccess=Date.now();let previous:{period:number|null;latestPlayAt:string|null}|null=null;
+      let latest:HeaderGame|undefined; let timer:number|undefined;
       const controller=new AbortController();
       const refresh=async()=>{
         if(running)return;running=true;
         // Periodic shared-cache bypass verifies the source even if an old cache keeps
         // returning HTTP 200. Unchanged plays during breaks are not labelled stale.
-        const recover=Date.now()-lastRecovery>=120000;
+        const recover=!gamecastPolicy(latest||fallbackRef.current).pregame&&Date.now()-lastRecovery>=120000;
         if(recover){lastRecovery=Date.now();setRecovering(true);}
         const timeout=setTimeout(()=>controllerForRequest.abort(),12000);
         const controllerForRequest=new AbortController();
@@ -53,15 +56,21 @@ export default function GameCenter({ id, fallbackGame, refreshRevision=0 }: {
           if(!body.sourceCheckedAt&&isOlderGamePacket(previous,progress)){lastRecovery=0;throw Error('Regressed source snapshot');}
           if(Date.now()-lastSuccess>90000||(previous?.period!==null&&previous?.period!==undefined&&progress.period!==null&&progress.period>previous.period))setSelected(null);
           lastSuccess=Date.now();previous=progress;if(body.sourceCheckedAt)setSourceCheckedAt(body.sourceCheckedAt);
-          completed=body.game.status==='post';failures=0;
+          latest=body.game;completed=body.game.status==='post';failures=0;
           setData(body.center);setGame(body.game);setObservedAt(Number.isFinite(Date.parse(body.observedAt))?body.observedAt:null);setCheckedAt(Date.now());setError('');
         }catch{if(!controller.signal.aborted){failures++;if(recover||failures>=2)lastRecovery=0;setError('Live update could not be verified. Showing the last received game data; retrying automatically.');}}
         finally{clearTimeout(timeout);controller.signal.removeEventListener('abort',abort);running=false;if(!controller.signal.aborted)setRecovering(false);}
       };
-      void refresh();const stop=subscribeLiveRefresh(refresh,document,window,{intervalMs:15000,enabled:()=>!completed});
-      const resume=()=>{if(!document.hidden){setSelected(null);completed=false;lastRecovery=0;void refresh();}};
-      document.addEventListener('visibilitychange',resume);window.addEventListener('pageshow',resume);
-      return()=>{controller.abort();stop();document.removeEventListener('visibilitychange',resume);window.removeEventListener('pageshow',resume);};
+      const tick=async()=>{
+        window.clearTimeout(timer);
+        if(document.hidden||controller.signal.aborted||running)return;
+        await refresh();
+        if(!controller.signal.aborted&&!completed)timer=window.setTimeout(tick,gamecastPolicy(latest||fallbackRef.current).intervalMs);
+      };
+      void tick();
+      document.addEventListener('visibilitychange',tick);
+      for(const event of ['focus','pageshow','online'])window.addEventListener(event,tick);
+      return()=>{controller.abort();window.clearTimeout(timer);document.removeEventListener('visibilitychange',tick);for(const event of ['focus','pageshow','online'])window.removeEventListener(event,tick);};
     },[id,refreshRevision]);
     const source = game || fallbackGame;
     const teams = [...(source?.teams || data?.teams || [])].sort((a, b) => ('homeAway' in a && a.homeAway === 'away' ? -1 : 'homeAway' in a && a.homeAway === 'home' ? 1 : 0) - ('homeAway' in b && b.homeAway === 'away' ? -1 : 'homeAway' in b && b.homeAway === 'home' ? 1 : 0));
@@ -76,7 +85,7 @@ export default function GameCenter({ id, fallbackGame, refreshRevision=0 }: {
     const marker=spot?.teamId?{...spot,teamId:spot.teamId,logo:markerTeam?.logo||null,name:markerTeam?.name||'Possession',firstDown:!replay&&source?.status==='in'?data?.ballPosition?.firstDown??null:null,label:replay||source?.status==='post'?'Replay possession':'Possession'}:null;
     const drive=!replay?data?.currentDrive:null;
     return <section className="gameCenter gcCast" aria-label="Gamecast">
-    <h2 className="gcSrOnly">Gamecast</h2><p className="gcRefreshStatus" role="status">{error|| (recovering?'Checking latest game data…':checkedAt?`Response received ${new Date(checkedAt).toLocaleTimeString()}${sourceCheckedAt?` · Source checked ${new Date(sourceCheckedAt).toLocaleTimeString()}`:''}`:'Connecting to game data…')}</p>
+    <h2 className="gcSrOnly">Gamecast</h2><p className="gcRefreshStatus" role="status">{source?.status==='pre'?(teams.length<2||teams.some(t=>/^TBD$/i.test(t.name))?'Matchup to be confirmed · Awaiting kickoff':'Awaiting kickoff'):(error|| (recovering?'Checking latest game data…':checkedAt?`Response received ${new Date(checkedAt).toLocaleTimeString()}${sourceCheckedAt?` · Source checked ${new Date(sourceCheckedAt).toLocaleTimeString()}`:''}`:'Connecting to game data…'))}</p>
     <div className="gcBroadcast">
     <div className="gcKicker">
     <span>{data?.venue || 'GAMECAST'}{data?.neutral === true ? ' · NEUTRAL SITE' : ''}</span>
@@ -91,7 +100,7 @@ export default function GameCenter({ id, fallbackGame, refreshRevision=0 }: {
     </div>
     </details>
     </div>
-    <div className="gcScoreboard">{teams.map((t, i) => <div className={`gcTeam gcTeam${i}`} key={t.id}>
+    <div className="gcScoreboard">{teams.map((t, i) => <div className={`gcTeam gcTeam${i}`} key={`${t.id}:${i}`}>
         <a href={`/team/${t.id}`}>{t.logo && /^https:\/\/(?:[a-z0-9-]+\.)*espncdn\.com\//i.test(t.logo) ? <img src={t.logo} width="56" height="56" alt=""/> : <span className="gcMonogram">{t.name.slice(0, 2)}</span>}<span>
         <small>{'homeAway' in t ? t.homeAway || 'TEAM' : 'TEAM'}</small>
         <b>{t.name}</b>{source?.status==='in'&&data?.situation?.possessionTeamId === t.id && <em>● Possession</em>}</span>
@@ -106,7 +115,7 @@ export default function GameCenter({ id, fallbackGame, refreshRevision=0 }: {
     {source?.status==='post'&&data?.gameEfficiency&&<section className="gameEfficiency"><header><b>Game efficiency</b><small>SportsDataverse EPA</small></header><div>{data.gameEfficiency.teams.map(t=><div key={t.id}><b>{teams.find(team=>team.id===t.id)?.name}</b><span>{t.epaPerPlay.toFixed(2)}<small>EPA / play</small></span><span>{(t.successRate*100).toFixed(1)}%<small>Success</small></span></div>)}</div><details><summary>Model details</summary><p>Completed-game cfbfastR model. Rushes and dropbacks, including sacks; no-play penalties excluded. Success means positive EPA. Unadjusted for opponent. Dated archive through {new Date(data.gameEfficiency.through).toLocaleDateString(undefined,{month:'short',day:'numeric'})}.</p></details></section>}
     {selected&&<div className="gcReplayNotice">Viewing an earlier play — live score above <button onClick={()=>setSelected(null)}>Return to live</button></div>}
     <div className="gcSituation">{source?.status==='pre'?'Awaiting Kickoff':data?.stoppage || data?.situation?.downDistance || (source?.status === 'post' ? 'Full time' : source?.status === 'pre' ? 'Awaiting Kickoff' : play?.kickResult ? `Kick ${play.kickResult.toLowerCase()} · awaiting next possession` : 'Waiting for the next update')}{data?.situation?.basis === 'last-play' && <small>Last reported play</small>}</div>
-    </div>{error && <p className="gcNotice" role="status">{error}</p>}<div className="gcFieldStage" ref={fieldRef}>
+    </div><div className="gcFieldStage" ref={fieldRef}>
     <div className="gcFieldPlane">
     <Field key={selected || 'latest'} play={play} branding={branding} marker={marker} referenceTeamId={data?.homeTeamId||data?.teams[0]?.id||null}/>
     </div>
