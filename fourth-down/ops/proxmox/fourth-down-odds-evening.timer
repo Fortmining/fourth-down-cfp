@@ -1,0 +1,10 @@
+[Unit]
+Description=Fourth Down evening advance odds at 23:00 UTC
+
+[Timer]
+OnCalendar=*-*-* 23:00:00 UTC
+AccuracySec=1min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

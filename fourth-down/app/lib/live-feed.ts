@@ -93,6 +93,7 @@ export async function loadLiveFeed({forAlerts=false,resumeCapture}:{forAlerts?:b
     return {
       id: e.id,
       name: e.name,
+      cfp: Array.isArray(c?.notes) && c.notes.some((note: any) => typeof note?.headline === "string" && /\b(?:college football playoff|cfp (?:first round|quarterfinal|semifinal|national championship))\b/i.test(note.headline)),
       date: e.date,
       status: e.status?.type?.state || "pre",
       providerStatus: e.status?.type?.name || null,

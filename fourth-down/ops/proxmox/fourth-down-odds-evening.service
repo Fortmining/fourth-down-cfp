@@ -1,0 +1,19 @@
+[Unit]
+Description=Fourth Down evening odds capture
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+LoadCredential=cron.secret:/etc/fourth-down-odds/cron.secret
+ExecStart=/usr/bin/python3 -I /opt/fourth-down/ops/proxmox/odds-evening.py
+TimeoutStartSec=45s
+Restart=no
+StateDirectory=fourth-down-odds
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes

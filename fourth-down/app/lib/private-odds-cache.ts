@@ -1,3 +1,4 @@
+import {oddsFailureCode,ODDS_MONTHLY_ATTEMPTS,usableThrough} from './postseason-odds.ts';
 import {therundownProvider,inspectRundown} from './therundown-odds.ts';
 import {easternOffset} from './odds-matching.ts';
 import type {OddsProvider,OddsSnapshot} from './odds-provider';
@@ -49,7 +50,7 @@ export function oddsRefreshDue(date:string,observedAt:string,now=Date.now()){
  const morning=Date.parse(date+'T00:00:00Z')+(easternOffset(date)+9*60)*60000;
  return now>=morning&&now-Date.parse(observedAt)>=6*3600000;
 }
-export async function privateOddsSnapshot(date:string,provider:OddsProvider=therundownProvider,cachedOnly=false){
+export async function privateOddsSnapshot(date:string,provider:OddsProvider=therundownProvider,cachedOnly=false,reusePricedSnapshot=false,protectMonthlySlots=0,coverageThrough=0){
  const dateAt=Date.parse(date+'T00:00:00Z');
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(dateAt)||new Date(dateAt).toISOString().slice(0,10)!==date)throw Error('Invalid game date');
  const key=budgetScope+':'+provider.id+':'+date,cached=await oddsRedis('GET',key);
@@ -57,30 +58,34 @@ export async function privateOddsSnapshot(date:string,provider:OddsProvider=ther
  let previous=priorStored;
  // Old captures live in separate expiring keys. A new capture cannot prolong their storage.
  if(previous?.previousSnapshotKey){const older=await oddsRedis('GET',previous.previousSnapshotKey);if(older)previous=mergeOddsSnapshots(retainedSnapshot(JSON.parse(older)),previous);}
- if(previous&&(cachedOnly||!oddsRefreshDue(date,previous.observedAt)))return {...previous,cached:true};
+ if(previous&&(cachedOnly||(reusePricedSnapshot&&previous.quotes.length>0&&usableThrough(priorStored?.observedAt??previous.observedAt,coverageThrough))||!oddsRefreshDue(date,previous.observedAt)))return {...previous,cached:true};
  if(cachedOnly)throw Error('Pregame odds were not captured for this game.');
  if(Date.parse(date+'T00:00:00Z')+(easternOffset(date)+1440)*60000<=Date.now()){
   if(previous)return {...previous,cached:true};throw Error('Pregame odds were not captured for this game.');
  }
  if(provider.id==='therundown'&&!(process.env.THERUNDOWN_API_KEY||process.env.rundown))throw Error('Odds capture is temporarily unavailable');
  const now=new Date().toISOString(),day=budgetScope+':day:'+now.slice(0,10),month=budgetScope+':month:'+now.slice(0,7),attempt=day+':date:'+date,remainingKey=budgetScope+':provider-remaining';
- const granted=await oddsRedis('EVAL',`local available=redis.call('GET',KEYS[4]);if available and tonumber(available)<5000 then return 0 end
- if redis.call('EXISTS',KEYS[1])==1 then return 0 end
- if tonumber(redis.call('GET',KEYS[2]) or '0')>=3 or tonumber(redis.call('GET',KEYS[3]) or '0')>=10 then return 0 end
+ const granted=await oddsRedis('EVAL',`local available=redis.call('GET',KEYS[4]);if available and tonumber(available)<5000 then return -1 end
+ if redis.call('EXISTS',KEYS[1])==1 then return -2 end
+ if tonumber(redis.call('GET',KEYS[2]) or '0')>=3 then return -3 end
+ local used=tonumber(redis.call('GET',KEYS[3]) or '0');local cap=tonumber(ARGV[2]);if used>=cap then return -4 end
+ if cap-used<=tonumber(ARGV[1]) then return -5 end
  redis.call('SET',KEYS[1],'1','EX',172800)
  redis.call('INCR',KEYS[2]);redis.call('EXPIRE',KEYS[2],172800)
  redis.call('INCR',KEYS[3]);redis.call('EXPIRE',KEYS[3],2764800)
  redis.call('INCRBY',KEYS[5],5000);redis.call('EXPIRE',KEYS[5],172800)
- return 1`,5,attempt,day,month,remainingKey,day+':reserved');
- if(granted!==1){if(previous)return {...previous,cached:true};throw Error('Odds are temporarily unavailable. The daily capture allowance is protected.');}
+ return 1`,5,attempt,day,month,remainingKey,day+':reserved',protectMonthlySlots,ODDS_MONTHLY_ATTEMPTS);
+ if(granted!==1){const reason=({'-1':'provider-reserve','-2':'date-attempt','-3':'daily-limit','-4':'monthly-limit','-5':'cfp-slots-protected'} as Record<string,string>)[String(granted)];if(previous){console.info('Odds capture fallback',{date,code:reason?'capture-denied:'+reason:'reservation-unavailable'});return {...previous,cached:true};}throw Error(reason?'capture-denied:'+reason:'Unexpected reservation response');}
  try{
  const snapshot=await provider.fetchPregame(date);
+ const received=Date.now(),utcReset=Date.parse(now.slice(0,10)+'T00:00:00Z')+86400000;
+ console.info('Odds provider usage',{date,datapoints:snapshot.datapoints,dailyRemaining:snapshot.remaining,monthlyRemaining:snapshot.monthlyRemaining??null,keySource:provider.id==='therundown'?(process.env.THERUNDOWN_API_KEY?'canonical':'legacy'):'other'});
  if(snapshot.datapoints===null)throw Error('Provider omitted usage accounting; capture stopped');
  const archiveKey=priorStored?key+':capture:'+Date.parse(priorStored.observedAt):key+':unused';
  const archiveTtl=priorStored?Math.max(0,Math.floor((Date.parse(priorStored.observedAt)+86400000-Date.now())/1000)):0;
  const stored={...retainedSnapshot(snapshot),expiresAt:new Date(Date.parse(snapshot.observedAt)+86400000).toISOString(),...(archiveTtl>0?{previousSnapshotKey:archiveKey}:{})};
  // Raw provider payload is discarded. Price-level retention is also checked on every read.
- await oddsRedis('EVAL',`redis.call('INCRBY',KEYS[1],ARGV[1]);redis.call('EXPIRE',KEYS[1],2764800);if tonumber(ARGV[4])>0 then redis.call('SET',KEYS[4],ARGV[5],'EX',ARGV[4]) end;redis.call('SET',KEYS[2],ARGV[2],'EX',ARGV[6]);if ARGV[3]~='' then redis.call('SET',KEYS[3],ARGV[3],'EX',86400) end;return 1`,4,month+':actual',key,remainingKey,archiveKey,snapshot.datapoints,JSON.stringify(stored),snapshot.remaining??'',archiveTtl,JSON.stringify(priorStored),Math.max(1,Math.floor((Date.parse(snapshot.observedAt)+86400000-Date.now())/1000)));
+ await oddsRedis('EVAL',`redis.call('INCRBY',KEYS[1],ARGV[1]);redis.call('EXPIRE',KEYS[1],2764800);if tonumber(ARGV[4])>0 then redis.call('SET',KEYS[4],ARGV[5],'EX',ARGV[4]) end;redis.call('SET',KEYS[2],ARGV[2],'EX',ARGV[6]);if ARGV[3]~='' and tonumber(ARGV[7])>0 then redis.call('SET',KEYS[3],ARGV[3],'EX',ARGV[7]) end;return 1`,4,month+':actual',key,remainingKey,archiveKey,snapshot.datapoints,JSON.stringify(stored),snapshot.remaining??'',archiveTtl,JSON.stringify(priorStored),Math.max(1,Math.floor((Date.parse(snapshot.observedAt)+86400000-Date.now())/1000)),Math.max(0,Math.floor((utcReset-received)/1000)));
  return {...mergeOddsSnapshots(previous,stored),cached:false};
- }catch(error){if(previous)return {...previous,cached:true};throw error;}
+ }catch(error){if(previous){console.warn('Odds refresh fell back to cached prices',{date,code:oddsFailureCode(error)});return {...previous,cached:true};}throw error;}
 }
