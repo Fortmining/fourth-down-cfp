@@ -113,6 +113,56 @@ export async function renewThisDevice():Promise<string>{
  }catch{return 'Connection renewed and choices preserved. Test submission could not be confirmed; check for the alert before sending another test.';}
 }
 
+export type CapabilityState='invalid'|'valid'|'unknown';
+/** Read-only check. Only an explicit 403/404 from verify is invalid; network errors, 5xx and anything else are unknown. */
+export async function checkDeviceCapability():Promise<CapabilityState>{
+ const control=readControl();if(!control||!/^[a-f0-9]{64}$/.test(control.id)||!/^[a-f0-9]{64}$/.test(control.token))return 'unknown';
+ try{
+  const response=await fetch('/api/alerts/subscription',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(5000),body:JSON.stringify({action:'verify',...control})});
+  if(response.ok)return 'valid';
+  if(response.status!==403&&response.status!==404)return 'unknown';
+  const result=await response.json();
+  return (response.status===403&&result.error==='Not authorized')||(response.status===404&&result.error==='Subscription expired; enable alerts again.')?'invalid':'unknown';
+ }catch{return 'unknown';}
+}
+async function endpointId(endpoint:string){const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(endpoint));return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');}
+/**
+ * Explicit gesture only. Replaces only this browser's PushSubscription when the saved
+ * capability is confirmed invalid (403/404). Local saved/draft choices are never cleared,
+ * no test is sent, and no server subscription is deleted.
+ */
+export async function recoverStaleDevice():Promise<string>{
+ if(!readControl())throw Error('This device has no saved notification controls. Enable notifications first.');
+ const state=await checkDeviceCapability();
+ if(state==='valid')return 'This device’s notification controls are still valid. Nothing was changed.';
+ if(state!=='invalid')throw Error('Could not confirm whether this device is authorized. Nothing was changed; retry when connected.');
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)||Notification.permission!=='granted')throw Error('Allow notifications for this browser before re-registering. Your choices are kept.');
+ const configResponse=await fetch('/api/alerts/config',{cache:'no-store'}),config=await configResponse.json();
+ if(!configResponse.ok||!config.available||!config.publicKey)throw Error('Notification service is unavailable. Your choices are kept; retry later.');
+ const registration=await navigator.serviceWorker.register('/alerts-sw.js',{scope:'/',updateViaCache:'none'});await navigator.serviceWorker.ready;
+ const old=await registration.pushManager.getSubscription();const oldId=old?await endpointId(old.endpoint):null;
+ if(old){let removed=false;try{removed=await old.unsubscribe();}catch{}if(!removed)throw Error('This browser’s old subscription could not be removed. Your choices are kept; retry.');}
+ let created:PushSubscription|null=null,serverSaved=false;
+ try{
+  created=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(config.publicKey)});
+  if(oldId&&await endpointId(created.endpoint)===oldId)throw Error('The browser returned the same subscription. Your choices are kept; retry or restart the browser.');
+  // The server derives its record from this subscription; existing saved choices are submitted unchanged. Drafts stay local.
+  const saved=readPreferences();
+  const response=await fetch('/api/alerts/subscription',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'create',subscription:created.toJSON(),preferences:saved})});
+  const result=await response.json();if(!response.ok)throw Error(result.error||'Re-registration was not confirmed. Your choices are kept; retry.');
+  serverSaved=true;
+  try{localStorage.setItem(CONTROL,JSON.stringify({id:result.id,token:result.token}));}
+  catch{const rollback=await fetch('/api/alerts/subscription',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',id:result.id,token:result.token})}).catch(()=>null);if(rollback?.ok){serverSaved=false;throw Error('Device storage is blocked. Nothing was changed on the server; allow storage and retry.');}throw Error('Server saved the new registration but device storage failed. Allow storage and retry.');}
+  window.dispatchEvent(new Event(CHANGED));
+  try{await writeWorker(saved);localStorage.removeItem('fourth-down-worker-pending');}catch{localStorage.setItem('fourth-down-worker-pending','true');return 'This device is re-registered and your choices are kept. Save Changes to finish refreshing delivery controls.';}
+  return 'This device is re-registered. Your saved and draft choices are preserved; no test was sent.';
+ }catch(e){
+  // Remove only the browser subscription created here, and only if the server did not keep it.
+  if(created&&!serverSaved)await created.unsubscribe().catch(()=>false);
+  throw e;
+ }
+}
+
 async function confirmPulseWorker(){
  const control=readControl();if(!control)return;
  const response=await fetch('/api/alerts/subscription',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(5000),body:JSON.stringify({action:'worker-ready',...control,pulseNewsVersion:1})});

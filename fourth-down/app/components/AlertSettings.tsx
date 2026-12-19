@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {pulseNewsDefaults,pulseNewsLabels,pulseNewsSetting,pulseNewsTypes} from '../lib/pulse-news-preferences';
 import { defaultGameAlerts,defaultAlertPreferences,hasAlerts,normalizePreferences,type AlertPreferences } from '../lib/alerts';
-import {DRAFT,RENEWAL,renewThisDevice,persistNotifications,writeWorker} from '../lib/notification-client';
+import {DRAFT,RENEWAL,renewThisDevice,recoverStaleDevice,checkDeviceCapability,persistNotifications,writeWorker} from '../lib/notification-client';
 import PulsePreferences from './PulsePreferences';
 import UnsavedGuard from './UnsavedGuard';
 import {CHANGED,inspectThisDevice} from '../lib/following-client';
@@ -26,6 +26,7 @@ export default function AlertSettings({teams}:Props) {
  const [desktop,setDesktop]=useState(false);
  const [browserSubscribed,setBrowserSubscribed]=useState<boolean|null>(null);
  const [renewalPending,setRenewalPending]=useState(false);
+ const [capability,setCapability]=useState<'invalid'|'valid'|'unknown'>('unknown');
  const [dirty,setDirty]=useState(false);const working=useRef(false);const followingEdited=useRef(false);
  useEffect(()=>{
   const initial=normalizePreferences(read(DRAFT,read(PREFS,null)));setPreferences(initial);followingEdited.current=localStorage.getItem('fourth-down-follow-master-draft')==='true';
@@ -38,6 +39,7 @@ export default function AlertSettings({teams}:Props) {
   setSupported('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
   if('Notification' in window)setPermission(Notification.permission);
   fetch('/api/alerts/config',{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject()).then(setConfig).catch(()=>setConfig({available:false,publicKey:null}));
+  if(read<Control|null>(CONTROL,null))void checkDeviceCapability().then(setCapability);
   setReady(true);
   function changed(e:StorageEvent) {
    if(e.key===PREFS&&!localStorage.getItem(DRAFT)){setPreferences(normalizePreferences(read(PREFS,null)));}
@@ -85,6 +87,12 @@ export default function AlertSettings({teams}:Props) {
   try{setStatus(await renewThisDevice());setControl(read(CONTROL,null));setPreferences(normalizePreferences(read(PREFS,null)));}
   catch(error){setStatus(error instanceof Error?error.message:'Renewal was not confirmed. Your choices are kept.');}
   finally{setRenewalPending(!!localStorage.getItem(RENEWAL));setBrowserSubscribed(await navigator.serviceWorker.getRegistration('/').then(reg=>reg?.pushManager.getSubscription()).then(Boolean).catch(()=>false));working.current=false;setBusy(false);}
+ }
+ async function recoverDevice(){
+  if(working.current)return;working.current=true;setBusy(true);setStatus('Re-registering this browser while keeping your choices…');
+  try{setStatus(await recoverStaleDevice());}
+  catch(error){setStatus(error instanceof Error?error.message:'Re-registration was not confirmed. Your choices are kept; retry.');}
+  finally{setControl(read(CONTROL,null));setCapability(await checkDeviceCapability());setBrowserSubscribed(await navigator.serviceWorker.getRegistration('/').then(reg=>reg?.pushManager.getSubscription()).then(Boolean).catch(()=>false));working.current=false;setBusy(false);}
  }
  async function unsubscribe() {
   if(working.current)return;working.current=true;setBusy(true);setStatus('');
@@ -168,6 +176,7 @@ export default function AlertSettings({teams}:Props) {
    <div className="alertActions">{active&&!desktop&&<button disabled={busy||dirty||permission!=='granted'||browserSubscribed!==true} onClick={()=>testDelivery()}>Send test notification</button>}{active&&<button disabled={busy||dirty||permission!=='granted'||browserSubscribed!==true} onClick={()=>testDelivery('background')}>Send background test</button>}{active&&<button disabled={busy||dirty||permission!=='granted'||browserSubscribed!==true||!preferences.favorites.length||preferences.pulseNews?.playerAvailability===false} onClick={()=>testDelivery('pulse')}>Test Pulse injury alert</button>}<button disabled={!ready||busy} onClick={unsubscribe}>{desktop?'Disable notifications for this browser':'Unsubscribe from all alerts'}</button></div>
    {active&&<p>To turn off one category or alert type, uncheck it and save alert settings. Disabling stops alerts only for this browser or device and keeps your favorites.</p>}
    {!hasAlerts(preferences)&&ready&&<p>Select a category and at least one alert type. My Teams also needs a favorite team.</p>}
+   {active&&capability==='invalid'&&<div className="alertActions"><p role="status">Not authorized / expired: the server no longer accepts this device’s saved controls. Your local choices and unsaved changes are kept.</p><button disabled={busy||permission!=='granted'||!storageOk||!config?.available} onClick={recoverDevice}>Re-register this device</button></div>}
    <div className="alertActions"><button disabled={!ready||busy} onClick={inspectDevice} aria-describedby="device-inspection-status">Inspect this device</button></div><p id="device-inspection-status" role="status" aria-live="polite" aria-atomic="true">{inspectionStatus}</p><p className="alertHint">Read saved follow timestamps and delivery diagnostics from this browser or installed app. This does not change settings, request permission, or send a test.</p><details className="alertPolicy"><summary>Delivery & privacy</summary><p>Push may be delayed by your browser, device, or the feed. A single event matching both categories produces one notification. Clearing browser data removes these local controls; you can always revoke notifications in device settings.</p></details>
 
   </div></details>
