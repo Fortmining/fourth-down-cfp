@@ -10,6 +10,15 @@ const teams=(g:AlertGame)=>g.teams.map(t=>t.id).sort();
 const sameTeams=(a:string[],b:string[])=>a.length===2&&b.length===2&&a[0]===b[0]&&a[1]===b[1]&&a[0]!==a[1]&&a.every(numeric);
 const pre=(g:AlertGame)=>g.status==='pre'&&/^STATUS_(SCHEDULED|DELAYED|POSTPONED)$/.test(g.providerStatus||'');
 const live=(g:AlertGame)=>g.status==='in'&&g.providerStatus==='STATUS_IN_PROGRESS'&&g.completed!==true;
+// Clock 900 / missing clock is only trusted with fresh, successful, no-store HTTP 200 primary scoreboard evidence.
+function freshPrimaryTrace(feed:AlertFeed,now:number){
+ const t=feed.sourceFetch?.scoreboard;
+ if(!t||t.policy!=='no-store'||t.status!==200||t.ok!==true||feed.scoreboardAvailable!==true)return false;
+ const parsed=typeof t.bodyParsedAt==='string'?Date.parse(t.bodyParsedAt):NaN;
+ if(!Number.isFinite(parsed)||parsed<now-90_000||parsed>now+30_000)return false;
+ const age=t.ageSeconds as unknown;
+ return age==null||(typeof age==='number'&&Number.isFinite(age)&&age>=0&&age<=30);
+}
 export function recoverKickoffs(previous:AlertFeed|null,current:AlertFeed,input:unknown,now=Date.now()) {
  const supplied=input as KickoffMemory|null;
  const validSeason=Number.isInteger(current.season)&&Number(current.season)>=2020&&Number(current.season)<=2100;
@@ -44,8 +53,9 @@ export function recoverKickoffs(previous:AlertFeed|null,current:AlertFeed,input:
   else if(!Number.isFinite(date)||date!==w.scheduledAt)reason='scheduled-time-changed-or-invalid';
   else if(now<w.scheduledAt)reason='premature-live';
   else if(now>=expiresAt)reason='kickoff-window-expired';
-  else if(g.period!==1||!Number.isFinite(g.clock)||Number(g.clock)<=0||Number(g.clock)>=900)reason='not-confirmed-first-quarter-progress';
-  else if((900-Number(g.clock))*1000>now-w.scheduledAt+90_000)reason='clock-ahead-of-wall-time';
+  else if(g.period!==1||!(g.clock==null||(typeof g.clock==='number'&&Number.isFinite(g.clock)&&g.clock>0&&g.clock<=900)))reason='not-confirmed-first-quarter-progress';
+  else if((g.clock==null||g.clock===900)&&!freshPrimaryTrace(current,now))reason='not-confirmed-first-quarter-progress';
+  else if(g.clock!=null&&(900-Number(g.clock))*1000>now-w.scheduledAt+90_000)reason='clock-ahead-of-wall-time';
   decisions[g.id]={reason,eligibilityAt,expiresAt};
   if(reason==='kickoff-recovered')events.push({id:`game:${g.id}:kickoff`,types:['kickoff'],teamIds,title:'Kickoff confirmed',body:g.name,url:`/game/${g.id}`,observedAt:now,eligibilityAt,expiresAt});
  }

@@ -14,7 +14,7 @@ export function notificationEligibility(event:AlertEvent,saved:SavedSubscription
  const decisions=event.types.map(type=>({type,selected:type==='kickoff'&&event.eligibilityAt!==undefined?eligibleRecoveredKickoff(event,saved):extraGameTypes.includes(type as ExtraGameType)?extraGameEligible(event,saved,type as ExtraGameType):(isPulseNewsType(type)||type.startsWith('pulse'))?selectedEvent({...event,types:[type]},saved.preferences):selected(type),activeSince:saved.typeSince[type],activationPassed:type==='kickoff'&&event.eligibilityAt!==undefined?eligibleRecoveredKickoff(event,saved):(['ap','coaches','cfp'].includes(type)?event.eligibilityAt??event.observedAt:event.observedAt)>=(saved.typeSince[type]??(isPulseNewsType(type)?saved.updatedAt:Infinity))}));
  return {types:decisions.filter(d=>d.selected&&d.activationPassed).map(d=>d.type),decisions};
 }
-const state=(g:AlertGame|undefined)=>g?{status:g.status,providerStatus:g.providerStatus??null,scheduledAt:g.date,completed:g.completed===true,teamIds:g.teams.map(t=>t.id)}:null;
+const state=(g:AlertGame|undefined)=>g?{status:g.status,providerStatus:g.providerStatus??null,scheduledAt:g.date,completed:g.completed===true,period:g.period??null,clock:g.clock??null,teamIds:g.teams.map(t=>t.id)}:null;
 export function kickoffObservations(previous:AlertFeed|null,current:AlertFeed,saved:SavedSubscription,now:number) {
  const p=saved.preferences;
  const all=new Map([...(previous?.games||[]),...current.games].map(g=>[g.id,g]));

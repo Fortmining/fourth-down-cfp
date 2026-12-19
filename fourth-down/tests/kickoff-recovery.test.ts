@@ -41,6 +41,75 @@ test('unrelated settings preserve per-route activation and removing/readding a f
  const off={...s,preferences:{...s.preferences,following:{enabled:true,items:[]}}};assert.equal(kickoffAccessTimes(off,p,start+1000).follows['game:123'],start+1000);
 });
 
+// Fresh primary-source evidence permits a period-1 clock of 900 (or a missing clock) inside the unchanged window.
+const traceAt=(now:number,extra:Record<string,unknown>={})=>({policy:'no-store',requestStartedAt:new Date(now-1500).toISOString(),responseReceivedAt:new Date(now-1000).toISOString(),bodyParsedAt:new Date(now-1000).toISOString(),status:200,ageSeconds:0,ok:true,...extra});
+const traced=(now:number,games:AlertGame[],trace:Record<string,unknown>|undefined=traceAt(now),extra:Record<string,unknown>={}):AlertFeed=>({...feed(now,games),...(trace?{sourceFetch:{scoreboard:trace,rankings:trace}}:{}),...extra} as AlertFeed);
+const at=start+240000;
+test('fresh primary trace recovers a witnessed live period-1 game at clock 900 or with a missing clock',()=>{
+ for(const clock of [900,undefined,null as unknown as undefined]){
+  const r=recoverKickoffs(null,traced(at,[game('in',{clock})]),initial(),at);
+  assert.equal(r.events.length,1,String(clock));assert.equal(r.decisions['123'].reason,'kickoff-recovered');
+  assert.equal(r.events[0].id,'game:123:kickoff');assert.equal(r.events[0].eligibilityAt,start);assert.equal(r.events[0].expiresAt,start+KICKOFF_WINDOW_MS);
+ }
+});
+test('trace boundaries are inclusive: parsed 90s ago, 30s in the future and age 30 or absent are accepted',()=>{
+ const base=(extra:Record<string,unknown>)=>traceAt(at,extra);
+ for(const trace of [base({bodyParsedAt:new Date(at-90000).toISOString()}),base({bodyParsedAt:new Date(at+30000).toISOString()}),base({ageSeconds:30}),base({ageSeconds:null}),(()=>{const t=base({});delete (t as Record<string,unknown>).ageSeconds;return t;})()]){
+  assert.equal(recoverKickoffs(null,traced(at,[game('in',{clock:900})],trace),initial(),at).events.length,1,JSON.stringify(trace));
+ }
+});
+test('clock 900 or missing clock stays rejected without fresh, successful no-store HTTP 200 scoreboard evidence',()=>{
+ const stale=[{bodyParsedAt:new Date(at-90001).toISOString()},{bodyParsedAt:new Date(at+30001).toISOString()},{bodyParsedAt:undefined},{bodyParsedAt:'not-a-date'},{ageSeconds:31},{ok:false},{ok:undefined},{status:500},{status:204},{status:304},{status:undefined},{policy:'default'},{policy:undefined}];
+ for(const clock of [900,undefined]){
+  for(const override of stale){
+   const r=recoverKickoffs(null,traced(at,[game('in',{clock})],traceAt(at,override)),initial(),at);
+   assert.equal(r.events.length,0,JSON.stringify([clock,override]));assert.equal(r.decisions['123'].reason,'not-confirmed-first-quarter-progress');
+  }
+  assert.equal(recoverKickoffs(null,feed(at,[game('in',{clock})]),initial(),at).events.length,0,'no trace at all');
+  assert.equal(recoverKickoffs(null,traced(at,[game('in',{clock})],traceAt(at),{scoreboardAvailable:false}),initial(),at).events.length,0,'scoreboard unavailable');
+ }
+});
+test('stale evidence does not consume recovery and a later fresh trace still recovers the original event',()=>{
+ const first=recoverKickoffs(null,traced(at,[game('in',{clock:900})],traceAt(at,{bodyParsedAt:new Date(at-120000).toISOString()})),initial(),at);assert.equal(first.events.length,0);
+ const next=recoverKickoffs(null,traced(at+60000,[game('in',{clock:900})]),first.memory,at+60000);assert.equal(next.events.length,1);assert.equal(next.events[0].eligibilityAt,start);
+});
+test('the first-quarter clock exception needs an explicit period 1 and a valid clock',()=>{
+ for(const period of [undefined,null as unknown as undefined,0,2,3,4,5,Number.NaN]){
+  for(const clock of [900,undefined]){assert.equal(recoverKickoffs(null,traced(at,[game('in',{period,clock})]),initial(),at).events.length,0,JSON.stringify([period,clock]));}
+ }
+ for(const clock of [0,-1,-0.01,Number.NaN,Number.POSITIVE_INFINITY,901,'900' as unknown as number,'' as unknown as number]){
+  const r=recoverKickoffs(null,traced(at,[game('in',{clock})]),initial(),at);assert.equal(r.events.length,0,String(clock));assert.equal(r.decisions['123'].reason,'not-confirmed-first-quarter-progress');
+ }
+});
+test('the clock-900 exception never extends the fifteen-minute window or overrides other gates',()=>{
+ const expired=start+KICKOFF_WINDOW_MS;
+ assert.equal(recoverKickoffs(null,traced(expired,[game('in',{clock:900})]),initial(),expired).decisions['123'].reason,'kickoff-window-expired');
+ assert.equal(recoverKickoffs(null,traced(expired-1,[game('in',{clock:900})]),initial(),expired-1).events.length,1,'last millisecond is still inside the window');
+ assert.equal(recoverKickoffs(null,traced(expired+1000,[game('in',{clock:undefined})]),initial(),expired+1000).events.length,0);
+ assert.equal(recoverKickoffs(null,traced(start-1000,[game('in',{clock:900})]),initial(),start-1000).decisions['123'].reason,'premature-live');
+ assert.equal(recoverKickoffs(null,traced(at,[game('in',{clock:900,date:new Date(start+1000).toISOString()})]),initial(),at).events.length,0,'shifted schedule');
+ assert.equal(recoverKickoffs(null,traced(at,[game('in',{clock:900,providerStatus:'STATUS_UNKNOWN'})]),initial(),at).events.length,0,'unsupported provider status');
+ assert.equal(recoverKickoffs(null,traced(at,[game('in',{clock:900,completed:true})]),initial(),at).events.length,0,'completed');
+ assert.equal(recoverKickoffs(null,traced(at,[game('post',{providerStatus:'STATUS_FINAL',completed:true,clock:900,period:1})]),initial(),at).events.length,0,'terminal');
+ assert.equal(recoverKickoffs(null,traced(at,[game('in',{clock:900})]),null,at).events.length,0,'no prior witness');
+ assert.equal(recoverKickoffs(null,traced(at,[game('in',{clock:900,teams:[{id:'3',name:'Other'},{id:'2',name:'Two'}]})]),initial(),at).events.length,0,'changed identity');
+ for(const offset of [-90001,30001])assert.equal(recoverKickoffs(null,traced(at+offset,[game('in',{clock:900})],traceAt(at)),initial(),at).events.length,0,'stale or future feed '+offset);
+});
+test('normal advanced clocks recover as before, with or without a trace, and share the same event identity for dedup',()=>{
+ for(const trace of [undefined,traceAt(at),traceAt(at,{bodyParsedAt:new Date(at-600000).toISOString(),ok:false,status:500})]){
+  const r=recoverKickoffs(null,trace?traced(at,[game('in',{clock:840})],trace):feed(at,[game('in',{clock:840})]),initial(),at);assert.equal(r.events.length,1);assert.equal(r.events[0].id,'game:123:kickoff');
+ }
+ assert.equal(recoverKickoffs(null,traced(at,[game('in',{clock:100})]),initial(),at).decisions['123'].reason,'clock-ahead-of-wall-time');
+ const early=recoverKickoffs(null,traced(at,[game('in',{clock:900})]),initial(),at);
+ const later=recoverKickoffs(null,traced(at+60000,[game('in',{clock:840})]),early.memory,at+60000);
+ assert.equal(early.events[0].id,later.events[0].id);assert.equal(early.events[0].eligibilityAt,later.events[0].eligibilityAt);assert.equal(early.events[0].expiresAt,later.events[0].expiresAt);
+});
+test('a recovered clock-900 kickoff keeps the server-timed follow eligibility rules',()=>{
+ const e=recoverKickoffs(null,traced(at,[game('in',{clock:900})]),initial(),at).events[0];
+ assert.equal(eligibleRecoveredKickoff(e,subscription(start-3600000),at),true);
+ assert.equal(eligibleRecoveredKickoff(e,subscription(start+1000),at),false);
+ assert.equal(eligibleRecoveredKickoff(e,subscription(start-3600000),start+KICKOFF_WINDOW_MS),false);
+});
 test('first live feed arriving after the eight-minute check is recoverable at the twelve-minute check',()=>{
  const scheduled=recoverKickoffs(null,feed(start+480000,[game()]),initial(),start+480000);const result=recoverKickoffs(null,feed(start+720000,[game('in',{clock:845})]),scheduled.memory,start+720000);assert.equal(result.events.length,1);assert.equal(result.events[0].expiresAt,start+900000);
 });

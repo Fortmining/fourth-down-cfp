@@ -24,6 +24,19 @@ test('inspection retains sanitized offline sync attempts for later diagnosis',as
  const report=h.writes[0].value;assert.equal(report.syncHistory[0].stage,'server-save-failed');assert.equal(report.syncHistory[0].httpStatus,503);assert.equal(JSON.stringify(report).includes('PRIVATE_'),false);
 });
 
+test('kickoff diagnostic state exposes period and clock alongside recovery outcomes for normal, 900, null and delayed',()=>{
+ const mod={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('app/lib/kickoff-diagnostics.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:mod,require:name=>name.includes('game-alerts')?gameAlerts:name.includes('kickoff-recovery')?recovery:alerts});
+ const start=Date.parse('2026-10-24T19:30:00Z'),now=start+240000;
+ const g=(extra)=>({id:'123',name:'One at Two',date:new Date(start).toISOString(),status:'in',providerStatus:'STATUS_IN_PROGRESS',period:1,clock:840,teams:[{id:'1',name:'One'},{id:'2',name:'Two'}],...extra});
+ const feed=(at,games)=>({season:2026,updatedAt:new Date(at).toISOString(),games,polls:[],scoreboardAvailable:true});
+ const memory=recovery.recoverKickoffs(null,feed(start-3600000,[g({status:'pre',providerStatus:'STATUS_SCHEDULED',period:0,clock:0})]),null,start-3600000).memory;
+ const cases=[['normal',g({}),{period:1,clock:840},'kickoff-recovered'],['900',g({clock:900}),{period:1,clock:900},'not-confirmed-first-quarter-progress'],['null',g({clock:undefined,period:undefined}),{period:null,clock:null},'not-confirmed-first-quarter-progress'],['delayed',g({providerStatus:'STATUS_DELAYED'}),{period:1,clock:840},'not-confirmed-live']];
+ for(const [name,game,fields,reason] of cases){
+  const cur=feed(now,[game]);const [obs]=mod.kickoffFeedObservations(null,cur,now);
+  assert.equal(obs.current.period,fields.period,name);assert.equal(obs.current.clock,fields.clock,name);
+  assert.equal(recovery.recoverKickoffs(null,cur,memory,now).decisions['123'].reason,reason,name);
+ }
+});
 test('game diagnostics find retained event evidence beyond the latest fifty unrelated records',async()=>{
  const history=Array.from({length:160},(_,i)=>JSON.stringify({at:new Date(1000+i).toISOString(),kind:'event-filtered',eventId:'game:999:score:'+i}));history.push(JSON.stringify({at:'2026-10-24T19:44:01.675Z',kind:'provider-accepted',eventId:'game:123:kickoff'}));const h=route(history);const r=await h.GET(new Request('https://test/api?gameId=123',{headers:{authorization:'Bearer test'}}));assert.equal(r.status,200);const d=await r.json();assert.equal(d.devices[0].audit.length,50);assert.equal(d.devices[0].eventHistory.length,1);assert.equal(d.devices[0].eventHistory[0].kind,'provider-accepted');
 });

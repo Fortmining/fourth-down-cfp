@@ -303,6 +303,21 @@ test('recovered kickoff deduplicates across fresh polling snapshots and excludes
  const live={...g,status:'in',providerStatus:'STATUS_IN_PROGRESS',period:1,clock:840};h.setFeed(snapshot([live],[],10));await run(h);assert.equal(h.sent.length,1);assert.ok(h.sent[0].s.endpoint.endsWith('existing'));
  h.setFeed(snapshot([live],[],100));await run(h);assert.equal(h.sent.length,1);assert.equal(Number(h.values.get('fd:v05:duplicates-suppressed')),1);
 });
+test('recovered kickoff at clock 900 needs fresh primary trace and shares one claim with the later advanced-clock poll',async()=>{
+ const freshTrace=()=>({policy:'no-store',requestStartedAt:new Date(Date.now()-500).toISOString(),responseReceivedAt:new Date(Date.now()-100).toISOString(),bodyParsedAt:new Date(Date.now()-100).toISOString(),status:200,ageSeconds:0,ok:true});
+ const withTrace=(feed,trace)=>({...feed,sourceFetch:{scoreboard:trace,rankings:trace},scoreboardAvailable:true});
+ const h=harness(),now=Date.now(),g={...match(),id:'123',date:new Date(now-240000).toISOString()};h.setFeed(snapshot([g],[],-480000));await run(h);
+ const p=alerts.defaultAlertPreferences();p.following={enabled:true,items:[{kind:'game',id:'123',gameId:'123',name:'One',duration:'game',createdAt:now-3600000,expiresAt:now+86400000}]};await subscribe(h,p,'existing');
+ const live=(clock)=>({...g,status:'in',providerStatus:'STATUS_IN_PROGRESS',period:1,clock});
+ // Stale or unsuccessful evidence and a missing trace leave the kickoff unclaimed.
+ for(const trace of [undefined,{...freshTrace(),bodyParsedAt:new Date(Date.now()-120000).toISOString()},{...freshTrace(),ok:false},{...freshTrace(),status:304},{...freshTrace(),ageSeconds:31}]){
+  h.setFeed(trace?withTrace(snapshot([live(900)],[],-100),trace):snapshot([live(900)],[],-100));await run(h);assert.equal(h.sent.length,0,JSON.stringify(trace));
+ }
+ h.setFeed(withTrace(snapshot([live(900)],[],10),freshTrace()));await run(h);assert.equal(h.sent.length,1);assert.ok(h.sent[0].s.endpoint.endsWith('existing'));assert.deepEqual(h.sent[0].payload.types,['kickoff']);
+ // The same event identity is suppressed on the next normal-clock poll and on a repeated missing-clock poll.
+ h.setFeed(withTrace(snapshot([live(840)],[],100),freshTrace()));await run(h);assert.equal(h.sent.length,1);assert.equal(Number(h.values.get('fd:v05:duplicates-suppressed')),1);
+ h.setFeed(withTrace(snapshot([live(undefined)],[],200),freshTrace()));await run(h);assert.equal(h.sent.length,1);assert.equal(Number(h.values.get('fd:v05:duplicates-suppressed')),2);
+});
 test('optional live alerts enforce scope opt-in, coalesce tactical types and cap rolling device volume without muting finals',async()=>{
  const h=harness(),now=Date.now(),games=Array.from({length:7},(_,i)=>({...match(),id:String(100+i),date:new Date(now-7200000).toISOString(),status:'pre',providerStatus:'STATUS_SCHEDULED',period:0,clock:0}));h.setFeed(snapshot(games,[],-1000));await run(h);
  const p=alerts.defaultAlertPreferences();p.following={enabled:true,items:[{kind:'team',id:'1',name:'One',duration:'24h',createdAt:now-1000,expiresAt:now+86400000-1000}]};p.gameAlerts.following.close=true;const cap=await subscribe(h,p);
