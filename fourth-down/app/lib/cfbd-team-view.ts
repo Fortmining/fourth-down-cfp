@@ -13,7 +13,7 @@ function shape(fields:Record<string,Check>,optional=false):Check {
 const shortList=(item:Check,max:number):Check=>v=>Array.isArray(v)&&v.length<=max&&v.every(item);
 const transfer=shape({direction:v=>v==='incoming'||v==='outgoing',name:word,position:word,origin:word,destination:word,date:word});
 const positions:Check=v=>record(v)&&Object.keys(v).length<=64&&Object.entries(v).every(([p,n])=>/^[A-Za-z0-9 /-]{1,32}$/.test(p)&&count(n));
-const group:Check=v=>shape({count,examples:shortList(transfer,12),positions},true)(v)&&record(v)&&count(v.count)&&shortList(transfer,12)(v.examples);
+const group:Check=v=>shape({count,examples:shortList(transfer,250),positions},true)(v)&&record(v)&&count(v.count)&&shortList(transfer,250)(v.examples);
 const views:Record<string,Check>={
   transfers:shape({incoming:group,outgoing:group}),
   recruits:shape({reported:count,prospects:shortList(shape({id:word,name:word,position:word,rank:nullable,stars:nullable}),5)}),

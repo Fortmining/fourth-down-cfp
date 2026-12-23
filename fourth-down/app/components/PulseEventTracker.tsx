@@ -9,7 +9,7 @@ import {pulseTeams} from '../lib/pulse-teams';
 import type {NewsAudience} from '../lib/news-pulse';
 
 export default function PulseEventTracker({desk,team,audience}:{desk:'signing'|'portal'|'recruiting'|'following'|'availability';team:string;audience:NewsAudience}) {
-  const [season,setSeason]=useState(desk==='signing'||desk==='recruiting'?2027:2026);
+  const [season,setSeason]=useState(desk==='portal'?new Date().getUTCFullYear()+Number(new Date().getUTCMonth()===11):desk==='signing'||desk==='recruiting'?2027:2026);
   const [period,setPeriod]=useState('all');
   const [direction,setDirection]=useState('all');
   const [following,setFollowing]=useState(desk==='following');
@@ -65,7 +65,7 @@ export default function PulseEventTracker({desk,team,audience}:{desk:'signing'|'
     <p>Reviewed source coverage: {reviewedSchools.length?`selected records for ${reviewedSchools.join(', ')}`:'no records connected'}. This is not complete player-news coverage for every FBS team.</p>
     <p role="status">{coverage}</p>
     <div className="newsFilters">
-      {desk!=='following'&&<label>Class or roster year<select aria-label="Class or roster year" value={season} onChange={event=>setSeason(Number(event.target.value))}><option value="2026">2026</option><option value="2027">2027</option></select></label>}
+      {desk!=='following'&&<label>Class or roster year<select aria-label="Class or roster year" value={season} onChange={event=>setSeason(Number(event.target.value))}>{[...new Set([2026,2027,season,new Date().getUTCFullYear()+Number(new Date().getUTCMonth()===11)])].sort().map(year=><option key={year} value={year}>{year}</option>)}</select></label>}
       {desk==='signing'&&season===2027&&<label>Signing period<select aria-label="Signing period" value={period} onChange={event=>setPeriod(event.target.value)}>
         <option value="all">All dates</option><option value="early">December early period</option><option value="regular">From February signing day</option>
       </select></label>}
