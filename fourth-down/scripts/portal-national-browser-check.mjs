@@ -50,6 +50,21 @@ for(const [name,profile] of Object.entries(profiles)){
   const tennessee=await team.locator('h3').allInnerTexts();
   await page.getByRole('button',{name:'← All programs'}).click();
   await national.getByText(/matching supplied records/).waitFor({timeout:30000});
+  // favorite team, turnover by position and status wording
+  await page.evaluate(()=>localStorage.setItem('fourth-down-alert-preferences-v1',JSON.stringify({version:1,favorites:[{id:'2633',name:'Tennessee'}]})));
+  await page.reload();
+  const mine=page.getByRole('region',{name:'Your teams in the portal'});
+  await mine.locator('summary').click();
+  await mine.getByText(/^Turnover:|Moves by position from/).first().waitFor();
+  const favorite=(await mine.locator('.portalImpact').innerText()).split('\n').filter(Boolean).slice(0,2).join(' ');
+  await noOverflow('favorite');
+  if(shots)await page.screenshot({path:`${shots}/${name}-favorite.png`});
+  await mine.getByRole('button',{name:/^Open Tennessee.* records$/}).click();
+  await team.locator('.portalImpact').waitFor({timeout:15000});
+  assert.match(await team.locator('.transferRows .statusTag').first().innerText(),/Reported destination|destination undisclosed/i);
+  console.log(name,'favorite |',favorite);
+  await page.getByRole('button',{name:'← All programs'}).click();
+  await national.getByText(/matching supplied records/).waitFor({timeout:30000});
   // outage and recovery
   await page.route('**/api/transfers',r=>r.fulfill({status:503,json:{available:false}}));
   await page.reload();

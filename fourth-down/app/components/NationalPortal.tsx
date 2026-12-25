@@ -1,6 +1,8 @@
 'use client';
 import {useEffect,useMemo,useState} from 'react';
-import {filterTransfers,type NationalPortal as Data,type TransferFilters,type TransferRecord} from '../lib/portal-national';
+import useFanPreferences from './useFanPreferences';
+import PositionMoves from './PositionMoves';
+import {filterTransfers,transferStatus,type NationalPortal as Data,type TransferFilters,type TransferRecord} from '../lib/portal-national';
 import {pulseTeams,pulseConferences} from '../lib/pulse-teams';
 
 const PAGE=50;
@@ -10,6 +12,7 @@ const day=(value:string)=>value?value.slice(0,10):'Date unavailable';
 export default function NationalPortal({onTeam}:{onTeam:(id:string)=>void}){
   const [data,setData]=useState<Data|null>(null),[state,setState]=useState<'loading'|'ready'|'error'>('loading'),[attempt,setAttempt]=useState(0);
   const [filters,setFilters]=useState<TransferFilters>({query:'',position:'',destination:''});
+  const {preferences,ready}=useFanPreferences();
   const [conference,setConference]=useState(''),[limit,setLimit]=useState(PAGE),[player,setPlayer]=useState('');
   useEffect(()=>{setPlayer(new URLSearchParams(location.search).get('player')??'');},[]);
   useEffect(()=>{
@@ -41,9 +44,10 @@ export default function NationalPortal({onTeam}:{onTeam:(id:string)=>void}){
   const row=(r:TransferRecord,i:number)=><article key={i}><div>
     <h4><button type="button" className="portalLink" onClick={()=>open(r.name)}>{r.name}</button> <small>{r.position||'Position unlisted'}</small></h4>
     <p>{school(r,'origin')} <span aria-label="to">→</span> {school(r,'destination')}</p>
-    <small className="statusTag">Reported · {day(r.date)}</small></div></article>;
+    <small className="statusTag">{transferStatus(r)} · {day(r.date)}</small></div></article>;
   const timeline=player?data.records.filter(r=>r.name===player).sort((a,b)=>a.date.localeCompare(b.date)):[];
   const turnover=[...data.teams].sort((a,b)=>(b.incoming+b.outgoing)-(a.incoming+a.outgoing)).slice(0,10);
+  const followed=ready?preferences.favorites.filter(t=>names.has(t.id)):[];
   return <section className="newsEmpty scoutingPanel" aria-label="National transfer records">
     <h2>National transfer records · {data.cycles.join(', ')}</h2>
     <p className="personnelPreviewNote">{c.complete?'All supplied summaries are complete.':'Partial data.'} {c.loaded} of {c.programs} programs loaded; {data.records.length.toLocaleString()} distinct records supplied.
@@ -51,6 +55,16 @@ export default function NationalPortal({onTeam}:{onTeam:(id:string)=>void}){
       {c.staleTeams>0&&` ${c.staleTeams} program summaries are stale.`}
       {data.oldestObservedAt&&` Oldest observation ${new Date(data.oldestObservedAt*1000).toLocaleDateString()}.`}</p>
     <p className="personnelPreviewNote">Only the cycle shown above is available in this feed; earlier and later cycles are not. Source: <a href="https://collegefootballdata.com/">CollegeFootballData API</a>.</p>
+    {data.refreshFailed&&<p role="status">The latest refresh failed. These are previously retrieved records, not a current update.</p>}
+    <p className="personnelPreviewNote">Status shows what the provider reported. Enrollment and withdrawals are not tracked here. Player and class grades are not offered because no evaluation has passed independent validation.</p>
+    {followed.length>0&&!player&&<div role="region" aria-label="Your teams in the portal"><h3>Your teams</h3>{followed.map(f=>{
+      const counts=data.teams.find(t=>t.team===f.id),incoming=data.records.filter(r=>r.destinationId===f.id),outgoing=data.records.filter(r=>r.originId===f.id);
+      const latest=data.records.filter(r=>r.originId===f.id||r.destinationId===f.id).slice(0,3);
+      return <details key={f.id}><summary>{names.get(f.id)}{counts?` · ${counts.incoming} in · ${counts.outgoing} out`:' · counts unavailable'}</summary>
+        {counts&&<PositionMoves incoming={incoming} outgoing={outgoing} totalIn={counts.incoming} totalOut={counts.outgoing}/>}
+        <div className="transferRows">{latest.map(row)}</div>
+        <button type="button" className="portalAction" onClick={()=>onTeam(f.id)}>Open {names.get(f.id)} records</button></details>;
+    })}</div>}
     {player&&<div className="portalPlayer" aria-label={'Records for '+player} role="region"><h3>{player}</h3>
       <p className="personnelPreviewNote">{timeline.length} supplied record{timeline.length===1?'':'s'} with this name, oldest first. A shared name does not prove the same person, and other moves may be missing.</p>
       <div className="transferRows">{timeline.map(row)}</div><button type="button" className="portalAction" onClick={()=>open('')}>Close player</button></div>}

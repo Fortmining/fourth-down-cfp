@@ -7,7 +7,28 @@ export type NationalPortal={
   cycles:number[];records:TransferRecord[];teams:{team:string;incoming:number;outgoing:number}[];
   coverage:{programs:number;loaded:number;missing:string[];truncatedTeams:number;staleTeams:number;complete:boolean};
   oldestObservedAt:number|null;
+  /** The latest refresh returned nothing; these are the previous records. */
+  refreshFailed?:boolean;
 };
+
+/** A total outage keeps the previous records, labelled, instead of blanking them. */
+export function retainLastGood(previous:NationalPortal|undefined,next:NationalPortal):NationalPortal {
+  if(next.coverage.loaded||!previous?.coverage.loaded)return next;
+  return {...previous,refreshFailed:true,coverage:{...previous.coverage,complete:false}};
+}
+
+/** Descriptive only: a destination is a report, never proof of enrollment. */
+export const transferStatus=(r:{destination:string})=>r.destination?'Reported destination':'Departure reported, destination undisclosed';
+
+/** Listed moves by position. Not a rating; lists can be shorter than provider counts. */
+export function positionMoves(incoming:{position:string}[],outgoing:{position:string}[]){
+  const rows=new Map<string,{position:string;incoming:number;outgoing:number}>();
+  for(const [side,list] of [['incoming',incoming],['outgoing',outgoing]] as const)for(const p of list){
+    const position=p.position||'Unlisted',row=rows.get(position)??{position,incoming:0,outgoing:0};
+    row[side]++;rows.set(position,row);
+  }
+  return [...rows.values()].sort((a,b)=>(b.incoming+b.outgoing)-(a.incoming+a.outgoing)||a.position.localeCompare(b.position));
+}
 
 export function buildNationalPortal(programs:string[],loaded:TeamTransfers[],now=Date.now()):NationalPortal {
   const records=new Map<string,TransferRecord>();

@@ -1,4 +1,4 @@
-import {buildNationalPortal,type NationalPortal,type TeamTransfers} from '../../lib/portal-national';
+import {buildNationalPortal,retainLastGood,type NationalPortal,type TeamTransfers} from '../../lib/portal-national';
 import {loadTeamView,nationalReadAllowed} from '../../lib/team-view-source';
 import {pulseTeams} from '../../lib/pulse-teams';
 
@@ -28,12 +28,12 @@ export async function GET() {
   if(!nationalReadAllowed())return Response.json({available:false},{headers:none});
   if(!memo||Date.now()>memo.until){
     pending??=collect().finally(()=>{pending=null;});
-    const data=await pending;
-    // Partial or empty loads are labelled and retried sooner, never on every request.
-    memo={until:Date.now()+(data.coverage.missing.length?RETRY:TTL),data};
+    const data=retainLastGood(memo?.data,await pending);
+    // Partial, failed or empty loads are labelled and retried sooner, never on every request.
+    memo={until:Date.now()+(data.refreshFailed||data.coverage.missing.length?RETRY:TTL),data};
   }
   const {data}=memo;
   if(!data.coverage.loaded)return Response.json({available:false},{headers:none});
   return Response.json({available:true,...data},
-    {headers:data.coverage.missing.length?none:{'Cache-Control':'public, max-age=300'}});
+    {headers:data.refreshFailed||data.coverage.missing.length?none:{'Cache-Control':'public, max-age=300'}});
 }
