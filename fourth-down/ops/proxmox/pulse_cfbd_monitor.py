@@ -154,18 +154,37 @@ def run(state, failing, unknown, now, emit=print):
     return events
 
 
+def report(state, failing, seen, now):
+    """Daily plain-text summary. Reads alert state; never changes it."""
+    since = load(state)
+    quota, backup = seen.get('quota', {}), seen.get('backup', {})
+    checked = max(seen.get('portal_checks', {}).values(), default=None)
+    age = lambda at: 'unknown' if at is None else f'{(now - at) // HOUR}h ago'
+    return '\n'.join((
+        'CFBD daily report: ' + (f'{len(failing)} failing' if failing else 'healthy'),
+        *(f'- {code}' + (f' (open {age(since[code])})' if code in since else ' (new)') for code in sorted(failing)),
+        f'Transfers last checked: {age(checked)}',
+        f"Quota: {quota.get('remaining', 'unknown')} remaining, sampled {age(quota.get('sampled'))}",
+        f"Latest backup: {backup.get('file', 'unknown')}",
+    ))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--database', type=Path, default=Path('/var/lib/pulse-cfbd/worker.sqlite'))
     parser.add_argument('--backups', type=Path, default=Path('/var/lib/pulse-cfbd/backups'))
     parser.add_argument('--views', type=Path, default=Path('/srv/pulse-cfbd-read'))
     parser.add_argument('--state', type=Path, default=Path('/var/lib/pulse-cfbd-monitor/alerts.json'))
-    parser.add_argument('--dry-run', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--dry-run', action='store_true')
+    mode.add_argument('--report', action='store_true')
     args = parser.parse_args(argv)
     now = int(time.time())
     failing, unknown, seen = evaluate(args.database, args.backups, args.views, now)
     if args.dry_run:
         print(json.dumps(dict(checked=now, failing=sorted(failing), unknown=sorted(unknown), **seen), sort_keys=True))
+    elif args.report:
+        print(report(args.state, failing, seen, now))
     else:
         run(args.state, failing, unknown, now)
 

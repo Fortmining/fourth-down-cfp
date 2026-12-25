@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily CFBD health report
+
+[Timer]
+OnCalendar=*-*-* 12:50:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

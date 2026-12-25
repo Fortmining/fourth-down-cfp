@@ -129,6 +129,16 @@ class Monitor(unittest.TestCase):
         self.assertIn('failing', json.loads(output.getvalue()))
         self.assertFalse(self.state.exists())
 
+    def test_daily_report_leaves_alert_state_alone(self):
+        self.sql('UPDATE cf_quota SET remaining=0')
+        self.hourly(NOW)
+        before = self.state.read_bytes()
+        failing, _, seen = self.check(NOW + 7200)
+        text = monitor.report(self.state, failing, seen, NOW + 7200)
+        self.assertIn('- quota:floor (open 2h ago)', text)
+        self.assertIn('Quota: 0 remaining', text)
+        self.assertEqual(self.state.read_bytes(), before)
+
 
 if __name__ == '__main__':
     unittest.main()
