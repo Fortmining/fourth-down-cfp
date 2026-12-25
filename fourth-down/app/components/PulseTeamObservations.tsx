@@ -33,6 +33,8 @@ export default function PulseTeamObservations({desk,team,setTeam,audience,hideTe
  const followed=audience.following?.items.find(f=>f.kind==='team'&&f.createdAt<=now&&f.expiresAt>now);
  const selected=team||audience.favorites[0]?.id||followed?.id||'';
  const [opponent,setOpponent]=useState('');
+ const [transferQuery,setTransferQuery]=useState('');
+ const terms=transferQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
  const primary=useTeamObservation(selected);
  const roster=usePlayerRoster(desk==='team'?selected:'');
  const stats=identifyStatsPlayers(roster?.statistics??playerEdition(selected,primary?.data?.playerStats),roster);
@@ -52,10 +54,10 @@ export default function PulseTeamObservations({desk,team,setTeam,audience,hideTe
   {recruiting&&selected&&primary&&!data?.classRank?.value.rank&&<p>Class ranking is currently unavailable{data?.recruits?.year?` for ${data.recruits.year}`:''}. Reported commitments remain separate from official signings.</p>}
   {recruiting&&data?.classRank?.value.rank&&<p>Class ranking · No. {data.classRank.value.rank} <Credit row={data.classRank}/></p>}
   {desk==='portal'&&data?.transfers&&now-data.transfers.observedAt*1000>36*3600000&&<p role="status">Transfer data is stale. These are the last sourced records, not a current portal update.</p>}
-  {desk==='portal'&&data?.transfers&&<>{(['incoming','outgoing'] as const).map(key=>{
-   const group=data.transfers!.value[key];return <div key={key}><h3>{key==='incoming'?'Reported destinations':'Reported departures'} · {group.count}</h3>
+  {desk==='portal'&&data?.transfers&&<><label>Search supplied team records <input type="search" value={transferQuery} onChange={e=>setTransferQuery(e.target.value)} placeholder="Player, position, or school" /></label>{(['incoming','outgoing'] as const).map(key=>{
+   const group=data.transfers!.value[key];const matches=group.examples.filter(p=>{const text=[p.name,p.position,p.origin,p.destination].join(' ').toLowerCase();return terms.every(t=>text.includes(t));});return <div key={key}><h3>{key==='incoming'?'Reported destinations':'Reported departures'} · {group.count}</h3>
     {group.positions&&<p>{positionSummary(group.positions)}</p>}
-    <p className="personnelPreviewNote">{group.examples.length===group.count?`${group.examples.length} available records`:`Showing ${group.examples.length} of ${group.count} records supplied by the current feed.`}</p><div className="transferRows">{group.examples.map((p,i)=><article key={i}><span className="playerAvatar" aria-hidden="true">{p.name.split(' ').slice(0,2).map(n=>n[0]).join('')}</span><div><h4>{p.name} <small>{p.position||'Position unlisted'}</small></h4><p>{p.origin} <span aria-label="to">→</span> {p.destination||'Destination undisclosed'}</p><small className="statusTag">Reported · {p.date?p.date.slice(0,10):'Date unavailable'}</small></div></article>)}</div></div>;
+    <p className="personnelPreviewNote">{group.examples.length===group.count?`${group.examples.length} available records`:`Showing ${group.examples.length} of ${group.count} records supplied by the current feed.`}</p>{terms.length>0&&<p role="status">{matches.length} matches in supplied records</p>}<div className="transferRows">{matches.map((p,i)=><article key={i}><span className="playerAvatar" aria-hidden="true">{p.name.split(' ').slice(0,2).map(n=>n[0]).join('')}</span><div><h4>{p.name} <small>{p.position||'Position unlisted'}</small></h4><p>{p.origin} <span aria-label="to">→</span> {p.destination||'Destination undisclosed'}</p><small className="statusTag">Reported · {p.date?p.date.slice(0,10):'Date unavailable'}</small></div></article>)}</div></div>;
   })}<p>Reported transfer records. An indicated destination is not proof of enrollment. Withdrawals and confirmed arrivals require separate evidence.</p><Credit row={data.transfers}/></>}
   {desk==='team'&&data?.roster&&<><p>{data.roster.value.listed} players listed on the roster</p>
     <p>{Object.entries(data.roster.value.positions).sort((a,b)=>b[1]-a[1]).map(([p,n])=>p+' '+n).join(' · ')}</p><Credit row={data.roster}/></>}
