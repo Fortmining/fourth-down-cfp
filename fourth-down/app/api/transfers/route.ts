@@ -1,0 +1,39 @@
+import {buildNationalPortal,type NationalPortal,type TeamTransfers} from '../../lib/portal-national';
+import {loadTeamView,nationalReadAllowed} from '../../lib/team-view-source';
+import {pulseTeams} from '../../lib/pulse-teams';
+
+export const dynamic='force-dynamic';
+export const maxDuration=30;
+const CONCURRENCY=6,DEADLINE=20_000,TTL=30*60_000,RETRY=60_000;
+let memo:{until:number;data:NationalPortal}|null=null;
+let pending:Promise<NationalPortal>|null=null;
+
+async function collect():Promise<NationalPortal> {
+  const programs=pulseTeams.map(t=>t.id),queue=[...programs],loaded:TeamTransfers[]=[],until=Date.now()+DEADLINE;
+  await Promise.all(Array.from({length:CONCURRENCY},async()=>{
+    for(let team=queue.shift();team&&Date.now()<until;team=queue.shift()){
+      try{
+        const result=await loadTeamView(team);
+        const edition=(result.view as {datasets?:Record<string,any>}|null)?.datasets?.transfers;
+        if(edition)loaded.push({team,year:edition.year,observedAt:edition.observedAt,inLatest:edition.inLatest,
+          stale:result.stale,incoming:edition.value.incoming,outgoing:edition.value.outgoing});
+      }catch{/* reported as a missing program */}
+    }
+  }));
+  return buildNationalPortal(programs,loaded);
+}
+
+export async function GET() {
+  const none={'Cache-Control':'no-store'};
+  if(!nationalReadAllowed())return Response.json({available:false},{headers:none});
+  if(!memo||Date.now()>memo.until){
+    pending??=collect().finally(()=>{pending=null;});
+    const data=await pending;
+    // Partial or empty loads are labelled and retried sooner, never on every request.
+    memo={until:Date.now()+(data.coverage.missing.length?RETRY:TTL),data};
+  }
+  const {data}=memo;
+  if(!data.coverage.loaded)return Response.json({available:false},{headers:none});
+  return Response.json({available:true,...data},
+    {headers:data.coverage.missing.length?none:{'Cache-Control':'public, max-age=300'}});
+}

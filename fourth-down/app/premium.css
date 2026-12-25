@@ -110,3 +110,7 @@ body:has(.shell[data-appearance="light"]){background:#f2f4f8}
 }
 
 .mobileBracketNote{display:none}@media(max-width:650px){.bracketFootnote{display:none}.mobileBracketNote{display:block;color:var(--muted);font-size:11px;margin:12px 0}}
+.portalFilters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}.portalFilters label{display:grid;gap:5px;font-size:12px;min-width:0}.portalFilters input,.portalFilters select{width:100%;min-width:0;min-height:44px}
+.portalLink{display:inline;background:none;border:0;padding:4px 0;min-height:32px;font:inherit;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left}
+.portalAction{min-height:44px;padding:10px 16px;border-radius:8px;border:1px solid var(--border);background:var(--panel);color:var(--ink);font:inherit;font-size:13px;cursor:pointer;justify-self:start}.portalPlayer{border:1px solid var(--border);border-radius:10px;padding:14px;margin:14px 0}
+@media(max-width:650px){.portalFilters{grid-template-columns:minmax(0,1fr)}}
