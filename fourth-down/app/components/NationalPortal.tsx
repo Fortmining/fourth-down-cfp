@@ -13,7 +13,7 @@ export default function NationalPortal({onTeam}:{onTeam:(id:string)=>void}){
   const [data,setData]=useState<Data|null>(null),[state,setState]=useState<'loading'|'ready'|'error'>('loading'),[attempt,setAttempt]=useState(0);
   const [filters,setFilters]=useState<TransferFilters>({query:'',position:'',destination:''});
   const {preferences,ready}=useFanPreferences();
-  const [conference,setConference]=useState(''),[limit,setLimit]=useState(PAGE),[player,setPlayer]=useState('');
+  const [conference,setConference]=useState(''),[cycle,setCycle]=useState(0),[limit,setLimit]=useState(PAGE),[player,setPlayer]=useState('');
   useEffect(()=>{setPlayer(new URLSearchParams(location.search).get('player')??'');},[]);
   useEffect(()=>{
     const controller=new AbortController();setState('loading');
@@ -24,8 +24,9 @@ export default function NationalPortal({onTeam}:{onTeam:(id:string)=>void}){
     return ()=>controller.abort();
   },[attempt]);
   const positions=useMemo(()=>[...new Set((data?.records??[]).map(r=>r.position||'Unlisted'))].sort(),[data]);
-  const matches=useMemo(()=>filterTransfers(data?.records??[],filters,
-    conference?new Set(pulseTeams.filter(t=>t.conference===conference).map(t=>t.id)):undefined),[data,filters,conference]);
+  const year=cycle||data?.cycles[0]||0;
+  const matches=useMemo(()=>filterTransfers((data?.records??[]).filter(r=>r.year===year),filters,
+    conference?new Set(pulseTeams.filter(t=>t.conference===conference).map(t=>t.id)):undefined),[data,filters,conference,year]);
   function set(next:Partial<TransferFilters>){setFilters(f=>({...f,...next}));setLimit(PAGE);}
   function open(name:string){
     setPlayer(name);const url=new URL(location.href);
@@ -44,32 +45,33 @@ export default function NationalPortal({onTeam}:{onTeam:(id:string)=>void}){
   const row=(r:TransferRecord,i:number)=><article key={i}><div>
     <h4><button type="button" className="portalLink" onClick={()=>open(r.name)}>{r.name}</button> <small>{r.position||'Position unlisted'}</small></h4>
     <p>{school(r,'origin')} <span aria-label="to">→</span> {school(r,'destination')}</p>
-    <small className="statusTag">{transferStatus(r)} · {day(r.date)}</small></div></article>;
+    <small className="statusTag">{transferStatus(r)} · {r.year} cycle · {day(r.date)}</small></div></article>;
   const timeline=player?data.records.filter(r=>r.name===player).sort((a,b)=>a.date.localeCompare(b.date)):[];
-  const turnover=[...data.teams].sort((a,b)=>(b.incoming+b.outgoing)-(a.incoming+a.outgoing)).slice(0,10);
   const followed=ready?preferences.favorites.filter(t=>names.has(t.id)):[];
+  const turnover=data.teams.filter(t=>t.year===year).sort((a,b)=>(b.incoming+b.outgoing)-(a.incoming+a.outgoing)).slice(0,10);
   return <section className="newsEmpty scoutingPanel" aria-label="National transfer records">
-    <h2>National transfer records · {data.cycles.join(', ')}</h2>
+    <h2>National transfer records · {year}</h2>
     <p className="personnelPreviewNote">{c.complete?'All supplied summaries are complete.':'Partial data.'} {c.loaded} of {c.programs} programs loaded; {data.records.length.toLocaleString()} distinct records supplied.
-      {c.truncatedTeams>0&&` ${c.truncatedTeams} programs have more moves than the feed supplies (at most 12 arrivals and 12 departures each), so a search with no result does not mean a player is not in the portal.`}
+      {c.truncatedTeams>0&&` ${c.truncatedTeams} programs have more moves than the feed supplies, so a search with no result does not mean a player is not in the portal.`}
       {c.staleTeams>0&&` ${c.staleTeams} program summaries are stale.`}
       {data.oldestObservedAt&&` Oldest observation ${new Date(data.oldestObservedAt*1000).toLocaleDateString()}.`}</p>
-    <p className="personnelPreviewNote">Only the cycle shown above is available in this feed; earlier and later cycles are not. Source: <a href="https://collegefootballdata.com/">CollegeFootballData API</a>.</p>
     {data.refreshFailed&&<p role="status">The latest refresh failed. These are previously retrieved records, not a current update.</p>}
     <p className="personnelPreviewNote">Status shows what the provider reported. Enrollment and withdrawals are not tracked here. Player and class grades are not offered because no evaluation has passed independent validation.</p>
     {followed.length>0&&!player&&<div role="region" aria-label="Your teams in the portal"><h3>Your teams</h3>{followed.map(f=>{
-      const counts=data.teams.find(t=>t.team===f.id),incoming=data.records.filter(r=>r.destinationId===f.id),outgoing=data.records.filter(r=>r.originId===f.id);
-      const latest=data.records.filter(r=>r.originId===f.id||r.destinationId===f.id).slice(0,3);
+      const counts=data.teams.find(t=>t.team===f.id&&t.year===year),mine=data.records.filter(r=>r.year===year&&(r.originId===f.id||r.destinationId===f.id)),incoming=mine.filter(r=>r.destinationId===f.id),outgoing=mine.filter(r=>r.originId===f.id);
+      const latest=mine.slice(0,3);
       return <details key={f.id}><summary>{names.get(f.id)}{counts?` · ${counts.incoming} in · ${counts.outgoing} out`:' · counts unavailable'}</summary>
         {counts&&<PositionMoves incoming={incoming} outgoing={outgoing} totalIn={counts.incoming} totalOut={counts.outgoing}/>}
         <div className="transferRows">{latest.map(row)}</div>
         <button type="button" className="portalAction" onClick={()=>onTeam(f.id)}>Open {names.get(f.id)} records</button></details>;
     })}</div>}
+    <p className="personnelPreviewNote">Cycles available in this feed: {data.cycles.join(', ')}. No others are available. Source: <a href="https://collegefootballdata.com/">CollegeFootballData API</a>.</p>
     {player&&<div className="portalPlayer" aria-label={'Records for '+player} role="region"><h3>{player}</h3>
       <p className="personnelPreviewNote">{timeline.length} supplied record{timeline.length===1?'':'s'} with this name, oldest first. A shared name does not prove the same person, and other moves may be missing.</p>
       <div className="transferRows">{timeline.map(row)}</div><button type="button" className="portalAction" onClick={()=>open('')}>Close player</button></div>}
     <div className="portalFilters">
       <label>Search<input type="search" value={filters.query} onChange={e=>set({query:e.target.value})} placeholder="Player, position, or school"/></label>
+      {data.cycles.length>1&&<label>Cycle<select value={year} onChange={e=>{setCycle(Number(e.target.value));setLimit(PAGE);}}>{data.cycles.map(y=><option key={y}>{y}</option>)}</select></label>}
       <label>Position<select value={filters.position} onChange={e=>set({position:e.target.value})}><option value="">All positions</option>{positions.map(p=><option key={p}>{p}</option>)}</select></label>
       <label>Conference<select value={conference} onChange={e=>{setConference(e.target.value);setLimit(PAGE);}}><option value="">All conferences</option>{pulseConferences.map(p=><option key={p}>{p}</option>)}</select></label>
       <label>Destination<select value={filters.destination} onChange={e=>set({destination:e.target.value as TransferFilters['destination']})}><option value="">Any</option><option value="listed">Destination listed</option><option value="undisclosed">Undisclosed</option></select></label>

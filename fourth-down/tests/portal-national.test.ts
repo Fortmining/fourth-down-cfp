@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {buildNationalPortal,filterTransfers} from '../app/lib/portal-national.ts';
 import {previewPublicRead,readPublicTeam} from '../app/lib/public-team-view.ts';
 
-const move={name:'A Player',position:'QB',origin:'Alpha',destination:'Beta',date:'2026-01-02T00:00:00Z'};
+const move={year:2026,name:'A Player',position:'QB',origin:'Alpha',destination:'Beta',date:'2026-01-02T00:00:00Z'};
 const none={count:0,examples:[]};
 const now=2_000_000_000_000,observedAt=now/1000-60;
 const team=(id:string,extra:object)=>({team:id,year:2026,observedAt,inLatest:true,stale:false,incoming:none,outgoing:none,...extra});

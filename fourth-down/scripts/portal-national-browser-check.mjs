@@ -63,6 +63,21 @@ for(const [name,profile] of Object.entries(profiles)){
   await team.locator('.portalImpact').waitFor({timeout:15000});
   assert.match(await team.locator('.transferRows .statusTag').first().innerText(),/Reported destination|destination undisclosed/i);
   console.log(name,'favorite |',favorite);
+  // full lists: the real anonymous source has none, then synthetic pages exercise the controls
+  const load=page.getByRole('button',{name:'Load full lists and earlier cycles'});
+  await load.click();
+  await page.getByText('Full lists are unavailable right now.').waitFor({timeout:15000});
+  const cycle=year=>({year,revision:1,observedAt:1798000000,inLatest:true,source:'CollegeFootballData API',incoming:1,outgoing:0});
+  const record=year=>({year,direction:'incoming',name:'Synthetic '+year,position:'QB',origin:'A',destination:'B',date:year+'-01-01'});
+  await page.route('**/api/transfers/2633?*',r=>r.fulfill({json:{available:true,version:1,team:'2633',edition:'0'.repeat(64),page:1,pages:1,total:2,cycles:[cycle(2026),cycle(2025)],records:[record(2026),record(2025)]}}));
+  await load.click();
+  const full=page.getByRole('region',{name:'Full transfer lists'});
+  await full.getByText('Synthetic 2026').waitFor();
+  await full.getByLabel('Cycle').selectOption('2025');
+  await full.getByText('Synthetic 2025').waitFor();
+  assert.equal(await full.getByText('Synthetic 2026').count(),0);
+  await noOverflow('history');
+  await page.unroute('**/api/transfers/2633?*');
   await page.getByRole('button',{name:'← All programs'}).click();
   await national.getByText(/matching supplied records/).waitFor({timeout:30000});
   // outage and recovery

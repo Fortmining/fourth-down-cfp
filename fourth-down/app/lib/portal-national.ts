@@ -1,10 +1,12 @@
+import type {TransferHistory} from './transfer-history-client';
+
 /** Union of the bounded per-team transfer summaries. Counts come from the provider
  * summary; individual records are only those the summaries actually supply. */
-export type TransferRecord={name:string;position:string;origin:string;destination:string;date:string;originId?:string;destinationId?:string};
+export type TransferRecord={year:number;name:string;position:string;origin:string;destination:string;date:string;originId?:string;destinationId?:string};
 type Group={count:number;examples:{name:string;position:string;origin:string;destination:string;date:string}[]};
-export type TeamTransfers={team:string;year:number;observedAt:number;inLatest:boolean;stale:boolean;incoming:Group;outgoing:Group};
+export type TeamTransfers={team:string;year:number;observedAt:number;inLatest:boolean;stale:boolean;historical?:boolean;incoming:Group;outgoing:Group};
 export type NationalPortal={
-  cycles:number[];records:TransferRecord[];teams:{team:string;incoming:number;outgoing:number}[];
+  cycles:number[];records:TransferRecord[];teams:{team:string;year:number;incoming:number;outgoing:number}[];
   coverage:{programs:number;loaded:number;missing:string[];truncatedTeams:number;staleTeams:number;complete:boolean};
   oldestObservedAt:number|null;
   /** The latest refresh returned nothing; these are the previous records. */
@@ -30,17 +32,32 @@ export function positionMoves(incoming:{position:string}[],outgoing:{position:st
   return [...rows.values()].sort((a,b)=>(b.incoming+b.outgoing)-(a.incoming+a.outgoing)||a.position.localeCompare(b.position));
 }
 
+/** Replace a bounded summary with the full published list, and add earlier cycles.
+ * An older history never replaces the current summary. */
+export function withHistory(summary:TeamTransfers,history:TransferHistory|null):TeamTransfers[] {
+  if(!history)return [summary];
+  const rows=history.cycles.map(c=>{
+    const group=(direction:'incoming'|'outgoing')=>({count:c[direction],
+      examples:history.records.filter(r=>r.year===c.year&&r.direction===direction)});
+    return {team:summary.team,year:c.year,observedAt:c.observedAt,inLatest:c.inLatest,stale:false,
+      historical:c.year<summary.year,incoming:group('incoming'),outgoing:group('outgoing')};
+  });
+  const current=rows.find(r=>r.year===summary.year&&r.observedAt>=summary.observedAt);
+  return [current?{...current,stale:summary.stale}:summary,...rows.filter(r=>r.year!==summary.year)];
+}
+
 export function buildNationalPortal(programs:string[],loaded:TeamTransfers[],now=Date.now()):NationalPortal {
   const records=new Map<string,TransferRecord>();
   const teams:NationalPortal['teams']=[];
-  let truncatedTeams=0,staleTeams=0;
+  const truncatedTeams=new Set<string>(),staleTeams=new Set<string>();
   for(const row of loaded){
-    if(row.stale||!row.inLatest||now-row.observedAt*1000>36*3600000)staleTeams++;
-    if(row.incoming.examples.length<row.incoming.count||row.outgoing.examples.length<row.outgoing.count)truncatedTeams++;
-    teams.push({team:row.team,incoming:row.incoming.count,outgoing:row.outgoing.count});
+    // An earlier cycle is not expected to refresh, so age does not make it stale.
+    if(!row.historical&&(row.stale||!row.inLatest||now-row.observedAt*1000>36*3600000))staleTeams.add(row.team);
+    if(row.incoming.examples.length<row.incoming.count||row.outgoing.examples.length<row.outgoing.count)truncatedTeams.add(row.team);
+    teams.push({team:row.team,year:row.year,incoming:row.incoming.count,outgoing:row.outgoing.count});
     for(const side of ['incoming','outgoing'] as const)for(const p of row[side].examples){
       const key=JSON.stringify([row.year,p.name,p.origin,p.destination,p.date,p.position]);
-      const record=records.get(key)??{name:p.name,position:p.position,origin:p.origin,destination:p.destination,date:p.date};
+      const record=records.get(key)??{year:row.year,name:p.name,position:p.position,origin:p.origin,destination:p.destination,date:p.date};
       // The owning summary identifies its side; school names are never fuzzy matched.
       record[side==='incoming'?'destinationId':'originId']=row.team;
       records.set(key,record);
@@ -59,9 +76,9 @@ export function buildNationalPortal(programs:string[],loaded:TeamTransfers[],now
     cycles:[...new Set(loaded.map(r=>r.year))].sort((a,b)=>b-a),
     records:[...records.values()].sort((a,b)=>b.date.localeCompare(a.date)||a.name.localeCompare(b.name)),
     teams,
-    coverage:{programs:programs.length,loaded:loaded.length,missing,truncatedTeams,staleTeams,
-      complete:!missing.length&&!truncatedTeams&&!staleTeams},
-    oldestObservedAt:loaded.length?Math.min(...loaded.map(r=>r.observedAt)):null,
+    coverage:{programs:programs.length,loaded:have.size,missing,truncatedTeams:truncatedTeams.size,staleTeams:staleTeams.size,
+      complete:!missing.length&&!truncatedTeams.size&&!staleTeams.size},
+    oldestObservedAt:loaded.some(r=>!r.historical)?Math.min(...loaded.filter(r=>!r.historical).map(r=>r.observedAt)):null,
   };
 }
 

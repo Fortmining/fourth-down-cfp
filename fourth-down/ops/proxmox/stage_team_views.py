@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import tempfile
 
-from team_views_http import read_view, registry
+from team_views_http import read_history, read_view, registry
 
 
 def stage(args):
@@ -15,11 +15,21 @@ def stage(args):
     source = os.open(args.source, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         views = {team: read_view(source, team) for team in sorted(teams)}
+        # History is optional: a team or an older collector may have none.
+        histories = {}
+        for team in sorted(teams):
+            try:
+                histories['history-' + team] = read_history(source, team)
+            except FileNotFoundError:
+                pass
     finally:
         os.close(source)
     # The collector uses the same lock for its complete export, preventing a
     # staging invocation from reading a mix of two successful export runs.
-    for team, body in views.items():
+    for team in teams:
+        if 'history-' + team not in histories:
+            (args.destination / ('history-' + team + '.json')).unlink(missing_ok=True)
+    for team, body in {**views, **histories}.items():
         fd, path = tempfile.mkstemp(dir=args.destination, suffix='.pending')
         pending = Path(path)
         try:

@@ -12,6 +12,7 @@ import unicodedata
 from urllib.error import HTTPError
 
 DAY = 86400
+HISTORY_CYCLES, HISTORY_ROWS, HISTORY_BYTES = 6, 2000, 4*1024*1024
 TEAM_STATS = {'totalYards', 'rushingYards', 'netPassingYards', 'turnovers', 'interceptions'}
 PLAYER_STATS = {('passing','YDS'), ('rushing','YDS'), ('receiving','YDS')}
 # All calls are national. A daily account check shares the budget with observation reads.
@@ -289,6 +290,39 @@ def run_on_volume(filename,jobs,secret,fetch,controlled=False):
                 sync(db,path.parent/'views')
 
 
+def export_transfer_history(db,directory,allowed):
+    """Every collected portal cycle, from stored facts only; no provider calls.
+    Separate files leave the 24 KiB team views, and their readers, unchanged."""
+    teams=collections.defaultdict(list)
+    rows=db.execute("""SELECT e.scope,e.team,e.revision,e.facts,s.observed,c.provenance,c.checked FROM cf_editions e
+      JOIN cf_checks c USING(scope) JOIN cf_seen s ON s.team=e.team AND s.scope=e.scope
+      WHERE e.scope LIKE '%/player/portal' AND e.revision=(
+      SELECT MAX(h.revision) FROM cf_editions h WHERE h.team=e.team AND h.scope=e.scope)""")
+    for scope,team,revision,facts,observed,source,latest in rows:
+        teams[team].append((int(scope.split('/')[0]),revision,json.loads(facts),observed,source,latest))
+    for team in allowed:
+        file=directory/('history-'+team+'.json')
+        if team not in teams:
+            file.unlink(missing_ok=True)
+            continue
+        cycles,records=[],[]
+        for year,revision,facts,observed,source,latest in sorted(teams[team],key=lambda r:-r[0])[:HISTORY_CYCLES]:
+            cycle=dict(year=year,revision=revision,observedAt=observed,inLatest=observed==latest,source=source)
+            for direction in ('incoming','outgoing'):
+                side=sorted((r for r in facts if r['direction']==direction),
+                            key=lambda r:(r['date'],r['name']),reverse=True)
+                cycle[direction]=len(side)  # true count, even if rows are bounded
+                records.extend(dict(r,year=year) for r in side[:HISTORY_ROWS])
+            cycles.append(cycle)
+        data=json.dumps({'version':1,'team':team,'cycles':cycles,'records':records},sort_keys=True,separators=(',',':'))
+        if len(data.encode())>HISTORY_BYTES:
+            print('transfer history too large; previous file retained for team',team)
+            continue
+        if file.exists() and file.read_text()==data: continue
+        pending=file.with_suffix('.pending')
+        pending.write_text(data);pending.replace(file)
+
+
 def export_team_views(db,directory,season,class_year):
     directory.mkdir(mode=0o700,parents=True,exist_ok=True)
     editions=collections.defaultdict(dict)
@@ -305,6 +339,7 @@ def export_team_views(db,directory,season,class_year):
             editions[team][label]={'year':year,'revision':revision,'observedAt':checked,'source':source,
                                    'inLatest':checked==latest,'value':json.loads(display)}
     allowed={str(t['id']) for t in json.loads(SCHOOLS.read_text())['teams']}
+    export_transfer_history(db,directory,allowed)
     for team in allowed:
         file=directory/(team+'.json')
         if team not in editions:

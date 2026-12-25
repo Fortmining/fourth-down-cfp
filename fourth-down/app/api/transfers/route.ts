@@ -1,4 +1,5 @@
-import {buildNationalPortal,retainLastGood,type NationalPortal,type TeamTransfers} from '../../lib/portal-national';
+import {buildNationalPortal,retainLastGood,withHistory,type NationalPortal,type TeamTransfers} from '../../lib/portal-national';
+import {loadTransferHistory,readHistoryPage} from '../../lib/transfer-history';
 import {loadTeamView,nationalReadAllowed} from '../../lib/team-view-source';
 import {pulseTeams} from '../../lib/pulse-teams';
 
@@ -20,7 +21,14 @@ async function collect():Promise<NationalPortal> {
       }catch{/* reported as a missing program */}
     }
   }));
-  return buildNationalPortal(programs,loaded);
+  // Summaries first, so a slow history read can never cost a program its summary.
+  // Histories cost only private publisher reads, never provider or Redis calls.
+  const rows:TeamTransfers[]=[],rest=[...loaded];
+  await Promise.all(Array.from({length:CONCURRENCY},async()=>{
+    for(let row=rest.shift();row;row=rest.shift())
+      rows.push(...withHistory(row,Date.now()<until?await loadTransferHistory(row.team,readHistoryPage,until):null));
+  }));
+  return buildNationalPortal(programs,rows);
 }
 
 export async function GET() {
