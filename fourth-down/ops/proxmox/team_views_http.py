@@ -87,7 +87,8 @@ HISTORY = shape(dict(
         inLatest=lambda v: type(v) is bool, source=lambda v: isinstance(v, str) and v in SOURCES,
         incoming=COUNT, outgoing=COUNT)), 6),
     records=items(shape(dict(year=COUNT, direction=lambda v: v in ('incoming', 'outgoing'), name=WORD,
-        position=WORD, origin=WORD, destination=WORD, date=WORD)), 24000)))
+        position=WORD, origin=WORD, destination=WORD, date=WORD, withdrawn=lambda v: v is True),
+        ('withdrawn',)), 24000)))
 
 
 def read_history(directory, team):

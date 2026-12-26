@@ -23,7 +23,11 @@ export function decodeHistoryPage(text:string,team:string,page:number):HistoryPa
     page:v=>v===page,pages:v=>count(v)&&(v as number)>=page&&(v as number)<=MAX_PAGES,total:count,
     cycles:list(6,c=>exact(c,{year:count,revision:count,observedAt:count,inLatest:v=>typeof v==='boolean',
       source:v=>v==='CollegeFootballData API'||v==='CFBD via cfbfastR annual roster export',incoming:count,outgoing:count})),
-    records:list(HISTORY_PAGE,r=>exact(r,{year:count,direction:side,name:word,position:word,origin:word,destination:word,date:word}))});
+    records:list(HISTORY_PAGE,r=>{
+      const {withdrawn,...rest}=(r??{}) as Record<string,unknown>;
+      return (withdrawn===undefined||withdrawn===true)
+        &&exact(rest,{year:count,direction:side,name:word,position:word,origin:word,destination:word,date:word});
+    })});
   return ok?p:null;
 }
 

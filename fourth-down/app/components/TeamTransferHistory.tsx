@@ -28,7 +28,7 @@ export default function TeamTransferHistory({team}:{team:string}){
   return <div aria-label="Full transfer lists" role="region"><h3>Full transfer lists</h3>
     <label>Cycle <select value={year} onChange={e=>{setCycle(Number(e.target.value));setLimit(PAGE);}}>{data.cycles.map(c=><option key={c.year}>{c.year}</option>)}</select></label>
     {counts&&<p className="personnelPreviewNote">{counts.incoming} in · {counts.outgoing} out · {rows.length} records listed · Observed {new Date(counts.observedAt*1000).toLocaleDateString()}</p>}
-    <div className="transferRows">{rows.slice(0,limit).map((p,i)=><article key={i}><div><h4>{p.name} <small>{p.position||'Position unlisted'}</small></h4><p>{p.origin} <span aria-label="to">→</span> {p.destination||'Destination undisclosed'}</p><small className="statusTag">{p.direction==='incoming'?'Reported destination':'Reported departure'} · {p.date?p.date.slice(0,10):'Date unavailable'}</small></div></article>)}</div>
+    <div className="transferRows">{rows.slice(0,limit).map((p,i)=><article key={i}><div><h4>{p.name} <small>{p.position||'Position unlisted'}</small></h4><p>{p.origin} <span aria-label="to">→</span> {p.destination||'Destination undisclosed'}</p><small className="statusTag">{p.withdrawn?'Listed by provider as withdrawn':p.direction==='incoming'?'Reported destination':'Reported departure'} · {p.date?p.date.slice(0,10):'Date unavailable'}</small></div></article>)}</div>
     {rows.length>limit&&<button type="button" className="portalAction" onClick={()=>setLimit(l=>l+PAGE)}>Show more</button>}
   </div>;
 }

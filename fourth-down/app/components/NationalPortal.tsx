@@ -56,7 +56,7 @@ export default function NationalPortal({onTeam}:{onTeam:(id:string)=>void}){
       {c.staleTeams>0&&` ${c.staleTeams} program summaries are stale.`}
       {data.oldestObservedAt&&` Oldest observation ${new Date(data.oldestObservedAt*1000).toLocaleDateString()}.`}</p>
     {data.refreshFailed&&<p role="status">The latest refresh failed. These are previously retrieved records, not a current update.</p>}
-    <p className="personnelPreviewNote">Status shows what the provider reported. Enrollment and withdrawals are not tracked here. Player and class grades are not offered because no evaluation has passed independent validation.</p>
+    <p className="personnelPreviewNote">Status shows what the provider reported. Enrollment is not tracked. A withdrawal is shown only where a full list carries the provider’s explicit value; no label does not mean a player is still in the portal. Player and class grades are not offered because no evaluation has passed independent validation.</p>
     {followed.length>0&&!player&&<div role="region" aria-label="Your teams in the portal"><h3>Your teams</h3>{followed.map(f=>{
       const counts=data.teams.find(t=>t.team===f.id&&t.year===year),mine=data.records.filter(r=>r.year===year&&(r.originId===f.id||r.destinationId===f.id)),incoming=mine.filter(r=>r.destinationId===f.id),outgoing=mine.filter(r=>r.originId===f.id);
       const latest=mine.slice(0,3);
@@ -69,6 +69,7 @@ export default function NationalPortal({onTeam}:{onTeam:(id:string)=>void}){
     {player&&<div className="portalPlayer" aria-label={'Records for '+player} role="region"><h3>{player}</h3>
       <p className="personnelPreviewNote">{timeline.length} supplied record{timeline.length===1?'':'s'} with this name, oldest first. A shared name does not prove the same person, and other moves may be missing.</p>
       <div className="transferRows">{timeline.map(row)}</div><button type="button" className="portalAction" onClick={()=>open('')}>Close player</button></div>}
+    {data.cycles.length>1&&<p className="personnelPreviewNote">{data.teams.filter(t=>t.year===year).length} of {c.programs} programs have {year} cycle records here. A program without them is not shown as having no moves.</p>}
     <div className="portalFilters">
       <label>Search<input type="search" value={filters.query} onChange={e=>set({query:e.target.value})} placeholder="Player, position, or school"/></label>
       {data.cycles.length>1&&<label>Cycle<select value={year} onChange={e=>{setCycle(Number(e.target.value));setLimit(PAGE);}}>{data.cycles.map(y=><option key={y}>{y}</option>)}</select></label>}

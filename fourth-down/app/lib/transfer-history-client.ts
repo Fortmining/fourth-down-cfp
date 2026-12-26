@@ -1,7 +1,7 @@
 // Browser-safe types and page assembly.
 export const HISTORY_PAGE=100;
 export type HistoryCycle={year:number;revision:number;observedAt:number;inLatest:boolean;source:string;incoming:number;outgoing:number};
-export type HistoryRecord={year:number;direction:'incoming'|'outgoing';name:string;position:string;origin:string;destination:string;date:string};
+export type HistoryRecord={year:number;direction:'incoming'|'outgoing';name:string;position:string;origin:string;destination:string;date:string;withdrawn?:true};
 export type HistoryPage={version:1;team:string;edition:string;page:number;pages:number;total:number;cycles:HistoryCycle[];records:HistoryRecord[]};
 export type TransferHistory={team:string;edition:string;cycles:HistoryCycle[];records:HistoryRecord[]};
 

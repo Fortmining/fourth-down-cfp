@@ -6,7 +6,7 @@ import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {decodeHistoryPage,loadTransferHistory,readHistoryPage} from '../app/lib/transfer-history.ts';
-import {buildNationalPortal,withHistory,type TeamTransfers} from '../app/lib/portal-national.ts';
+import {buildNationalPortal,transferStatus,withHistory,type TeamTransfers} from '../app/lib/portal-national.ts';
 import {decodeTeamView} from '../app/lib/cfbd-team-view.ts';
 
 // Real collector export, stage copy and publisher paging over a temporary ledger.
@@ -68,4 +68,15 @@ test('full lists survive collector, stage, publisher paging and reader',async()=
     assert.equal(decodeHistoryPage(pages[0],'2633',1),null);
     assert.equal(await read('2633',2),null);
   }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('withdrawn is accepted and shown only as the explicit provider value',()=>{
+  const row={year:2027,direction:'outgoing',name:'Synthetic Player',position:'WR',origin:'A',destination:'',date:'2026-12-20'};
+  const page=(extra:object)=>JSON.stringify({version:1,team:'2633',edition:'a'.repeat(64),page:1,pages:1,total:1,cycles:[],records:[{...row,...extra}]});
+  assert.ok(decodeHistoryPage(page({}),'2633',1));
+  assert.ok(decodeHistoryPage(page({withdrawn:true}),'2633',1));
+  assert.equal(decodeHistoryPage(page({withdrawn:false}),'2633',1),null);
+  assert.equal(decodeHistoryPage(page({eligibility:'Withdrawn'}),'2633',1),null);
+  assert.equal(transferStatus(row),'Departure reported, destination undisclosed');
+  assert.equal(transferStatus({...row,withdrawn:true}),'Listed by provider as withdrawn');
 });

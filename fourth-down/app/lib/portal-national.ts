@@ -2,8 +2,8 @@ import type {TransferHistory} from './transfer-history-client';
 
 /** Union of the bounded per-team transfer summaries. Counts come from the provider
  * summary; individual records are only those the summaries actually supply. */
-export type TransferRecord={year:number;name:string;position:string;origin:string;destination:string;date:string;originId?:string;destinationId?:string};
-type Group={count:number;examples:{name:string;position:string;origin:string;destination:string;date:string}[]};
+export type TransferRecord={year:number;name:string;position:string;origin:string;destination:string;date:string;originId?:string;destinationId?:string;withdrawn?:true};
+type Group={count:number;examples:{name:string;position:string;origin:string;destination:string;date:string;withdrawn?:true}[]};
 export type TeamTransfers={team:string;year:number;observedAt:number;inLatest:boolean;stale:boolean;historical?:boolean;incoming:Group;outgoing:Group};
 export type NationalPortal={
   cycles:number[];records:TransferRecord[];teams:{team:string;year:number;incoming:number;outgoing:number}[];
@@ -20,7 +20,7 @@ export function retainLastGood(previous:NationalPortal|undefined,next:NationalPo
 }
 
 /** Descriptive only: a destination is a report, never proof of enrollment. */
-export const transferStatus=(r:{destination:string})=>r.destination?'Reported destination':'Departure reported, destination undisclosed';
+export const transferStatus=(r:{destination:string;withdrawn?:true})=>r.withdrawn?'Listed by provider as withdrawn':r.destination?'Reported destination':'Departure reported, destination undisclosed';
 
 /** Listed moves by position. Not a rating; lists can be shorter than provider counts. */
 export function positionMoves(incoming:{position:string}[],outgoing:{position:string}[]){
@@ -58,6 +58,7 @@ export function buildNationalPortal(programs:string[],loaded:TeamTransfers[],now
     for(const side of ['incoming','outgoing'] as const)for(const p of row[side].examples){
       const key=JSON.stringify([row.year,p.name,p.origin,p.destination,p.date,p.position]);
       const record=records.get(key)??{year:row.year,name:p.name,position:p.position,origin:p.origin,destination:p.destination,date:p.date};
+      if(p.withdrawn)record.withdrawn=true;
       // The owning summary identifies its side; school names are never fuzzy matched.
       record[side==='incoming'?'destinationId':'originId']=row.team;
       records.set(key,record);
