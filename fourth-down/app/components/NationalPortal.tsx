@@ -1,6 +1,8 @@
 'use client';
 import {useEffect,useMemo,useState} from 'react';
 import useFanPreferences from './useFanPreferences';
+import {reviews} from '../lib/portal-reports';
+import {keyOf} from '../lib/portal-board';
 import PositionMoves from './PositionMoves';
 import {filterTransfers,transferStatus,type NationalPortal as Data,type TransferFilters,type TransferRecord} from '../lib/portal-national';
 import {pulseTeams,pulseConferences} from '../lib/pulse-teams';
@@ -34,8 +36,22 @@ export default function NationalPortal({onTeam}:{onTeam:(id:string)=>void}){
     history.replaceState(history.state,'',url);
     if(name)scrollTo(0,0);
   }
-  if(state==='loading')return <section className="newsEmpty scoutingPanel" aria-label="National transfer records"><p role="status">Loading national transfer records…</p></section>;
-  if(state==='error'||!data)return <section className="newsEmpty scoutingPanel" aria-label="National transfer records"><p role="status">National transfer records are unavailable right now. Choose a program to try its team records.</p><button type="button" className="portalAction" onClick={()=>setAttempt(a=>a+1)}>Try again</button></section>;
+  const reports=reviews.flatMap(group=>{
+    if((cycle&&group.year!==cycle)||filters.destination==='listed'||(conference&&!pulseTeams.some(t=>t.id===group.team&&t.conference===conference)))return [];
+    return group.reports.filter(r=>{
+      if(filters.position&&r.position!==filters.position)return false;
+      if(data?.records.some(move=>move.year===group.year&&move.originId===group.team&&keyOf(move.name)===keyOf(r.name)))return false;
+      return filters.query.toLowerCase().trim().split(/\s+/).every(term=>[r.name,r.position,names.get(group.team)].join(' ').toLowerCase().includes(term));
+    }).map(r=>({...r,team:group.team,year:group.year}));
+  });
+  const announced=reports.length>0&&<details className="fdMatches" open={!!filters.query.trim()}>
+    <summary>Reported plans · {reports.length}</summary>
+    {reports.map(r=><button type="button" key={[r.team,r.year,r.name].join(':')} onClick={()=>onTeam(r.team)}>
+      <b>{r.name} · {r.position}</b> <span>{r.year} · {names.get(r.team)} →</span>
+    </button>)}
+  </details>;
+  if(state==='loading')return <section className="newsEmpty scoutingPanel" aria-label="National transfer records"><p role="status">Loading national transfer records…</p>{announced}</section>;
+  if(state==='error'||!data)return <section className="newsEmpty scoutingPanel" aria-label="National transfer records"><p role="status">National transfer records are unavailable right now. Choose a program to try its team records.</p><button type="button" className="portalAction" onClick={()=>setAttempt(a=>a+1)}>Try again</button><label>Search announcements<input type="search" value={filters.query} onChange={e=>set({query:e.target.value})}/></label>{announced}</section>;
   const c=data.coverage;
   const school=(r:TransferRecord,side:'origin'|'destination')=>{
     const id=r[side==='origin'?'originId':'destinationId'],label=r[side];
@@ -56,7 +72,7 @@ export default function NationalPortal({onTeam}:{onTeam:(id:string)=>void}){
       {c.staleTeams>0&&` ${c.staleTeams} program summaries are stale.`}
       {data.oldestObservedAt&&` Oldest observation ${new Date(data.oldestObservedAt*1000).toLocaleDateString()}.`}</p>
     {data.refreshFailed&&<p role="status">The latest refresh failed. These are previously retrieved records, not a current update.</p>}
-    <p className="personnelPreviewNote">Status shows what the provider reported. Enrollment is not tracked. A withdrawal is shown only where a full list carries the provider’s explicit value; no label does not mean a player is still in the portal. Player and class grades are not offered because no evaluation has passed independent validation.</p>
+    <details><summary>Sources and status definitions</summary><p className="personnelPreviewNote">Status shows what the provider reported. Enrollment is not tracked. A withdrawal is shown only where a full list carries the provider’s explicit value; no label does not mean a player is still in the portal. Player and class grades are not offered because no evaluation has passed independent validation.</p></details>
     {followed.length>0&&!player&&<div role="region" aria-label="Your teams in the portal"><h3>Your teams</h3>{followed.map(f=>{
       const counts=data.teams.find(t=>t.team===f.id&&t.year===year),mine=data.records.filter(r=>r.year===year&&(r.originId===f.id||r.destinationId===f.id)),incoming=mine.filter(r=>r.destinationId===f.id),outgoing=mine.filter(r=>r.originId===f.id);
       const latest=mine.slice(0,3);
@@ -65,7 +81,7 @@ export default function NationalPortal({onTeam}:{onTeam:(id:string)=>void}){
         <div className="transferRows">{latest.map(row)}</div>
         <button type="button" className="portalAction" onClick={()=>onTeam(f.id)}>Open {names.get(f.id)} records</button></details>;
     })}</div>}
-    <p className="personnelPreviewNote">Cycles available in this feed: {data.cycles.join(', ')}. No others are available. Source: <a href="https://collegefootballdata.com/">CollegeFootballData API</a>.</p>
+    <p className="personnelPreviewNote">Cycles available in this feed: {data.cycles.join(', ')}. Source: <a href="https://collegefootballdata.com/">CollegeFootballData API</a>.</p>
     {player&&<div className="portalPlayer" aria-label={'Records for '+player} role="region"><h3>{player}</h3>
       <p className="personnelPreviewNote">{timeline.length} supplied record{timeline.length===1?'':'s'} with this name, oldest first. A shared name does not prove the same person, and other moves may be missing.</p>
       <div className="transferRows">{timeline.map(row)}</div><button type="button" className="portalAction" onClick={()=>open('')}>Close player</button></div>}
@@ -77,6 +93,7 @@ export default function NationalPortal({onTeam}:{onTeam:(id:string)=>void}){
       <label>Conference<select value={conference} onChange={e=>{setConference(e.target.value);setLimit(PAGE);}}><option value="">All conferences</option>{pulseConferences.map(p=><option key={p}>{p}</option>)}</select></label>
       <label>Destination<select value={filters.destination} onChange={e=>set({destination:e.target.value as TransferFilters['destination']})}><option value="">Any</option><option value="listed">Destination listed</option><option value="undisclosed">Undisclosed</option></select></label>
     </div>
+    {announced}
     <p role="status">{matches.length.toLocaleString()} matching supplied records</p>
     <div className="transferRows">{matches.slice(0,limit).map(row)}</div>
     {matches.length>limit&&<button type="button" className="portalAction" onClick={()=>setLimit(l=>l+PAGE)}>Show more</button>}

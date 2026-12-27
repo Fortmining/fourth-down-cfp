@@ -5,6 +5,7 @@ import PlayerArtwork from './PlayerArtwork';
 import PlayerRosterPanel from './PlayerRosterPanel';
 import usePlayerRoster from './usePlayerRoster';
 import {identifyStatsPlayers} from '../lib/player-identities';
+import PortalBoard from './PortalBoard';
 import TeamTransferHistory from './TeamTransferHistory';
 import PlayerStatsPanel from './PlayerStatsPanel';
 import {playerEdition,playerGroup} from '../lib/player-stats-view';
@@ -45,7 +46,7 @@ export default function PulseTeamObservations({desk,team,setTeam,audience,hideTe
  const data=primary?.data;
  const recruiting=desk==='signing'||desk==='recruiting';
  const available=recruiting?data?.recruits||data?.classRank:desk==='portal'?data?.transfers:data?.analytics||data?.roster||data?.teamStats||data?.playerStats;
- return <section className="newsEmpty scoutingPanel" aria-label="Team observations">
+ const panel=<section className="newsEmpty scoutingPanel" aria-label="Team observations">
   <h2>{recruiting?'Reported recruiting class':desk==='portal'?'Transfer records by season':'Team scouting'}</h2>
   {!hideTeamPicker&&<label>{recruiting?'Recruiting team':desk==='portal'?'Portal team':'Scouting team'} <select value={selected} onChange={event=>setTeam(event.target.value)}>
     <option value="">Choose a team</option>{pulseTeams.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
@@ -78,6 +79,11 @@ export default function PulseTeamObservations({desk,team,setTeam,audience,hideTe
       <li key={group+':'+player.id}><PlayerArtwork player={player} logo={selected?`https://a.espncdn.com/i/teamlogos/ncaa/500/${selected}.png`:undefined}/>{player.name} · {metrics[0].value.toLocaleString()} {metrics[0].label.toLowerCase()}</li>))}</ul>
     <small>{stats.season} · <a href={stats.source}>Statistics source</a> · {stats.through??'Game cutoff unavailable'}</small></details>}
  </section>;
+ if(desk!=='portal'||!hideTeamPicker||!selected)return panel;
+ return <>
+  <PortalBoard key={selected} team={selected} edition={data?.transfers} stale={primary?.stale} loading={!primary}/>
+  <details key={'source-'+selected} className="fdProvider"><summary>Provider totals, search &amp; history</summary>{panel}</details>
+ </>;
 }
 
 export function useTeamObservation(id:string){

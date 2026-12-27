@@ -1,0 +1,106 @@
+.fdBoard{
+  --fd-bg:#0e1728;--fd-fill:#131f36;--fd-rule:#25324a;--fd-mute:#aab8cf;
+  --fd-text:#edf3fc;--fd-gold:#ffc36b;--fd-red:#ff887b;--fd-green:#40dc91;
+  --fd-type:"Barlow Condensed","DIN Condensed","Avenir Next Condensed","Roboto Condensed","Arial Narrow",Impact,sans-serif;
+  display:grid;gap:8px;align-items:start;min-width:0;color:var(--fd-text);font-variant-numeric:tabular-nums;
+  container-type:inline-size;
+}
+[data-appearance=light] .fdBoard{
+  --fd-bg:#fff;--fd-fill:#edf3fd;--fd-rule:#ccd8e8;--fd-mute:#516179;
+  --fd-text:#11213b;--fd-gold:#854609;--fd-red:#bc322e;--fd-green:#087646
+}
+.fdBoard .fdCard{min-width:0;background:linear-gradient(165deg,color-mix(in srgb,var(--fd-fill) 64%,transparent),transparent 45%),var(--fd-bg);border:1px solid var(--fd-rule);border-radius:16px;overflow:hidden;padding:0;margin:0}
+.fdBoard .fdCard :is(h2,h3,p,summary,details,footer){margin:0;padding:0;border:0;background:none;color:inherit}
+.fdBoard .fdCard :is(h2,h3,strong,.fdBadge,.fdSwitch button){font-family:var(--fd-type);font-weight:700;text-transform:uppercase;letter-spacing:.002em;line-height:1.06}
+.fdBoard .fdCard h2{font-size:clamp(20px,5.8cqi,24px)}
+.fdBoard .fdCard h3{color:var(--fd-mute);font-size:12px;letter-spacing:.075em}
+.fdBoard .fdCard :is(button,select){display:inline-flex;justify-content:center;align-items:center;min-height:40px;color:inherit;background:none;border:0;box-shadow:none;padding:0;margin:0;border-radius:9px;cursor:pointer}
+.fdBoard .fdBar,.fdBoard .fdSwitch,.fdBoard .fdMeta{display:flex;align-items:center;gap:8px;padding:8px 12px}
+.fdBoard .fdCard .fdBar{border-bottom:1px solid var(--fd-rule);padding-block:6px}
+.fdBoard .fdBar h2{margin-right:auto}
+.fdBoard .fdBar select{font:700 21px var(--fd-type);background:var(--fd-fill);padding:0 2px}
+.fdBoard .fdBar button,.fdBoard .fdMeta button{width:40px;flex:none;color:var(--fd-mute)}
+.fdBoard .fdBar button{background:linear-gradient(#ffffff15,#ffffff03);border:1px solid var(--fd-rule)}
+.fdBoard .fdTotals{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:9px 10px 0}
+.fdBoard .fdTotals>div{background:var(--fd-fill);border-radius:11px;padding:12px}
+.fdBoard .fdTotals strong{display:block;font-size:36px;letter-spacing:-.045em;margin:4px 0 8px}
+.fdBoard .fdRed{color:var(--fd-red)}
+.fdBoard .fdGreen{color:var(--fd-green)}
+.fdBoard .fdTotals p{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:13px;color:var(--fd-mute);line-height:1.8}
+.fdBoard .fdTotals p b{font-size:14px;color:var(--fd-text)}
+.fdBoard .fdTotals .fdNet{display:flex;align-items:center;justify-content:center;gap:10px;grid-column:1/-1;font-size:13px;color:var(--fd-mute);padding:9px}
+.fdBoard .fdNet strong{font-size:30px;margin:0}
+.fdBoard .fdCard summary{display:flex;align-items:center;list-style:none;cursor:pointer;text-align:left}
+.fdBoard summary::-webkit-details-marker{display:none}
+.fdBoard details[open]>summary>svg{transform:rotate(180deg)}
+.fdBoard .fdBreakdown[open]>summary>svg{transform:rotate(90deg)}
+.fdBoard .fdCard .fdBreakdown{padding:0 13px 2px}
+.fdBoard .fdBreakdown summary{min-height:44px;gap:4px;font-size:13px;font-weight:700;color:var(--fd-gold)}
+.fdBoard .fdBreakdown>div{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 12px}
+.fdBoard .fdBreakdown>div span{font-size:13px;background:var(--fd-fill);border-radius:6px;padding:4px 9px}
+.fdBoard .fdBreakdown p,.fdBoard .fdPlayer p{font-size:13px;line-height:1.5;color:var(--fd-mute);margin-bottom:8px}
+.fdBoard .fdCard a{color:var(--fd-gold);text-decoration:underline;text-underline-offset:3px}
+.fdBoard .fdSwitch{flex-wrap:wrap;justify-content:space-between;padding:12px 12px 0}
+.fdBoard .fdSwitch h2{white-space:nowrap}
+.fdBoard .fdSwitch>div{display:flex;flex:1 1 220px;flex-wrap:wrap;gap:3px;padding:3px;border-radius:12px;background:#070e1b;box-shadow:inset 0 2px 6px #0008}
+.fdBoard .fdSwitch button{flex:1 1 auto;white-space:nowrap;color:#b1c1db;padding:0 7px;font-size:clamp(13px,4cqi,16px);letter-spacing:.005em;text-transform:uppercase;min-height:38px}
+.fdBoard .fdSwitch button[aria-pressed=true]{background:linear-gradient(170deg,#b06117,#874110 80%);box-shadow:inset 0 1px 0 #ffc681,inset 0 -2px 3px #32150077;color:#fff6db}
+.fdBoard .fdMeta{justify-content:space-between;padding:0 9px 2px 13px;color:var(--fd-mute);font-size:13px;line-height:1.4}
+.fdBoard .fdCard>input{display:block;width:calc(100% - 24px);margin:0 12px 12px;padding:10px 12px;background:var(--fd-fill);color:inherit;border:1px solid var(--fd-rule);border-radius:10px;font-size:16px}
+.fdBoard .fdCard .fdPlayer{border-top:1px solid var(--fd-rule);border-radius:0}
+.fdBoard .fdPlayer summary{gap:14px;padding:13px 15px;line-height:1.2;min-height:80px}
+.fdBoard .fdBadge{align-self:flex-start;display:grid;place-items:center;width:52px;height:40px;flex:none;border-radius:9px;background:linear-gradient(150deg,#32477e,#1b2b57);color:#c7d8ff;font-size:16px;box-shadow:inset 0 1px 0 #ffffff24}
+.fdBoard .fdBadge:has(small){display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;gap:1px;height:44px;font-size:17px}
+.fdBoard .fdBadge small{font:700 13px var(--fd-type);color:#dce5ff}
+.fdBoard .fdIdentity{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.fdBoard .fdIdentity b{font-size:16px;letter-spacing:-.025em;font-weight:750}
+.fdBoard .fdIdentity>span{color:var(--fd-mute);font-size:13px}
+.fdBoard .fdIdentity em{justify-self:start;font-style:normal;font-size:10px;font-weight:800;letter-spacing:.04em;color:var(--fd-gold);background:color-mix(in srgb,currentColor 12%,transparent);text-transform:uppercase;border-radius:4px;padding:3px 6px}
+.fdBoard .fdIdentity em[data-lane=Incoming]{color:var(--fd-green)}
+.fdBoard .fdIdentity em[data-lane=Withdrawn]{color:var(--fd-mute)}
+.fdBoard .fdPlayer svg{margin-left:auto;flex:none;color:var(--fd-mute)}
+.fdBoard .fdPlayer>div{padding:0 16px 8px 81px}
+.fdBoard .fdCard > :is(footer,small,.fdBlank){display:block;padding:12px 14px;font-size:12px;color:var(--fd-mute);line-height:1.5;border-top:1px solid var(--fd-rule)}
+.fdBoard .fdCard button:hover,.fdBoard .fdPlayer summary:hover{background-color:var(--fd-fill)}
+.fdBoard :is(summary,button,a,input,select):focus-visible{outline:2px solid var(--fd-gold);outline-offset:-2px}
+@container(min-width:700px){
+  .fdBoard .fdCard:first-child{grid-column:1;position:sticky;top:14px}
+  .fdBoard .fdCard:nth-child(2){grid-column:2}
+  .fdBoard .fdCard h2{font-size:20px}
+  .fdBoard .fdSwitch button{font-size:13px}
+}
+@container(max-width:365px){
+  .fdBoard .fdBar{gap:4px;padding-inline:8px}
+  .fdBoard .fdCard h2{font-size:18px}
+  .fdBoard .fdTotals p{font-size:12px}
+  .fdBoard .fdSwitch>div{flex-basis:178px}
+  .fdBoard .fdSwitch button{font-size:12px;padding:0 4px}
+  .fdBoard .fdPlayer summary{padding-inline:11px;gap:10px}
+  .fdBoard .fdPlayer>div{padding-left:73px}
+}
+.fdProvider{padding:12px 0;border-top:1px solid var(--border)}
+.fdProvider>summary{cursor:pointer;color:var(--muted);font-size:14px;padding:9px 0;font-weight:650}
+.fdProvider[open]>summary{margin-bottom:10px}
+.fanApp .portalProgram .personnelContent{gap:10px}
+.fanApp .portalProgram .programHero{padding:5px 0 10px;border:0;gap:12px}
+.fanApp .portalProgram .programHero h2{font-size:22px}
+.fanApp .portalProgram .programHero .fanTeamMark,.fanApp .portalProgram .programHero .fanTeamMark img{height:46px;width:46px;flex-basis:46px}
+.fanApp .portalProgram .programHero .programDestinations{margin:0}
+.fanApp .portalProgram .programHero .programDestinations a{min-height:32px;font-size:13px}
+.fanApp .portalProgram .programHero button{min-height:40px;border:0;background:none;padding:3px;color:var(--mint);font-size:13px;font-weight:bold}
+.fanApp main:has(.portalProgram)>.personnelTabs{display:none}
+.fanApp .portalProgram .programHero{min-height:0;height:auto}
+@media(max-width:1000px){
+  .fanApp .portalProgram .programPicker{display:none}
+  .fanApp .portalProgram{grid-template-columns:minmax(0,1fr);gap:0}
+  .fanApp .portalProgram .programHero{display:flex;align-items:center;margin-top:10px;padding-bottom:0}
+  .fanApp .portalProgram .programHero h2{font-size:18px}
+  .fanApp .portalProgram .programHero .eyebrow{display:none}
+  .fanApp main:has(.portalProgram)>.pageHeading,.fanApp main:has(.portalProgram)>.personnelTabs{display:none}
+}
+@media(max-width:650px){
+  .fanApp:has(.portalProgram){padding-inline:12px}
+  .fanApp .portalProgram .programHero .programDestinations{gap:10px}
+  .fanApp .portalProgram .programHero .programDestinations a{font-size:12px}
+  .fanApp .portalProgram .programHero button{max-width:72px}
+}

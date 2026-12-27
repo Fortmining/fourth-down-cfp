@@ -1,4 +1,4 @@
-// Controlled 2026/2027 fixtures through the real server routes. All names are synthetic.
+// Controlled 2026/2027 fixtures through the real server routes. Provider fixtures use synthetic names. Reviewed announcements stay separate.
 // Run after `npm run build`; starts its own local server with a temporary views directory.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -75,6 +75,11 @@ try{
     const shot=async label=>{if(shots)await page.screenshot({path:`${shots}/${device}-${label}.png`,fullPage:false});};
     try{
       await page.goto(base+'/transfers');
+      const showTotals=()=>page.locator('.fdProvider > summary').click();
+      const openNational=()=>page.getByRole('button',{name:'National search',exact:true}).click();
+      assert.equal(await page.locator('.fdTile').count(),138);
+      await fits();
+      await openNational();
       const nat=page.getByRole('region',{name:'National transfer records'});
       const rows=nat.locator(':scope > .transferRows article');
       const status=text=>nat.getByText(text,{exact:true}).waitFor();
@@ -126,14 +131,21 @@ try{
       step='player to team to all programs';
       await player.getByRole('button',{name:name(TENN),exact:true}).first().click();
       const team=page.getByRole('region',{name:'Team observations'});
+      await showTotals();
       await team.getByText('Reported departures · 130',{exact:false}).waitFor();
       await page.getByRole('button',{name:'← All programs'}).click();
+      await openNational();
       await nat.getByRole('heading',{name:/National transfer records/}).waitFor();
       assert.doesNotMatch(page.url(),/player=/,'player stayed open after leaving for a team');
       assert.equal(await page.getByRole('region',{name:/^Records for /}).count(),0);
 
       step='team summary, turnover and team search';
       await page.goto(base+'/transfers?team='+TENN);
+      await page.getByRole('button',{name:'Announced · 13'}).waitFor();
+      await page.locator('.fdPlayer').first().waitFor();
+      assert.equal(await page.locator('.fdPlayer').count(),13);
+      await fits();
+      await showTotals();
       await team.getByText('Reported destinations · 3',{exact:false}).waitFor();
       assert.match(await team.locator('.portalImpact').innerText(),/3 in · 130 out · net -127[\s\S]*3 of 3 arrivals and 12 of 130 departures listed, so position totals are partial/);
       await team.getByText('Showing 12 of 130 records',{exact:false}).waitFor();
@@ -158,11 +170,12 @@ try{
       await fits();await shot('history');
 
       step='program picker';
+      await page.getByRole('button',{name:'← All programs'}).click();
       await page.getByLabel('Search programs').fill('zzzz');
       await page.getByText('No matching programs.').waitFor();
       await page.getByLabel('Search programs').fill(name(OTHER));
-      if(!await page.getByLabel('Choose a program').isVisible())await page.locator('.programList button').first().click();
-      else await page.getByLabel('Choose a program').selectOption(OTHER);
+      await page.getByRole('button',{name:name(OTHER),exact:true}).click();
+      await showTotals();
       await team.getByText('Reported destinations · 1',{exact:false}).waitFor();
       await team.getByRole('button',{name:'Load full lists and earlier cycles'}).click();
       await team.getByText('Full lists are unavailable right now.',{exact:false}).waitFor();
@@ -171,13 +184,16 @@ try{
       step='missing and stale teams';
       for(const id of [MISSING,NODATA,CORRUPT]){
         await page.goto(base+'/transfers?team='+id);
+        await showTotals();
         await team.getByText('No sourced edition available for this team and view.').waitFor();
         await fits();
       }
       await page.goto(base+'/transfers?team='+STALE);
+      await showTotals();
       await team.getByText('Transfer data is stale.',{exact:false}).waitFor();
       await team.getByText('absent from latest dataset',{exact:false}).waitFor();
       await page.goto(base+'/transfers?team=999999');
+      await openNational();
       await nat.getByRole('heading',{name:/National transfer records/}).waitFor({timeout:30000});
 
       step='followed team';

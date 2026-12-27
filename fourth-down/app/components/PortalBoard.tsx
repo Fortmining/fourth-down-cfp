@@ -1,0 +1,129 @@
+'use client';
+import {useEffect,useState} from 'react';
+import {ChevronDown,Search,Share,ChevronRight,X} from 'lucide-react';
+import {buildBoard,seasons,type Edition,type Lane} from '../lib/portal-board';
+import {loadTransferHistory,type TransferHistory} from '../lib/transfer-history-client';
+import {currentFootballEvents,ingestFootballEvents,type FootballEvent} from '../lib/pulse-events';
+import {officialFootballEvents} from '../lib/pulse-official-events';
+import '@fontsource/barlow-condensed/latin-700.css';
+import './portal-board.css';
+
+const signed=(n:number)=>n>0?'+'+n:n<0?'−'+Math.abs(n):'0';
+const date=(value:string)=>new Date(value+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+const lanes:Lane[]=['Incoming','Announced','Outgoing','Withdrawn'];
+
+export default function PortalBoard({team,edition,stale,loading}:{team:string;edition?:Edition;stale?:boolean;loading:boolean}){
+  const [events,setEvents]=useState<readonly FootballEvent[]>(officialFootballEvents);
+  const [lists,setLists]=useState<TransferHistory|null>(null);
+  const [pending,setPending]=useState(true);
+  const [cycle,setCycle]=useState(0);
+  const [selected,setSelected]=useState<Lane|null>(null);
+  const [query,setQuery]=useState('');
+  const [search,setSearch]=useState(false);
+  const [notice,setNotice]=useState('');
+  useEffect(()=>{
+    const controller=new AbortController();
+    const refresh=async()=>{
+      const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(18000)]);
+      const history=loadTransferHistory(team,async(id,page)=>{
+        const res=await fetch('/api/transfers/'+id+'?page='+page,{signal});
+        if(!res.ok)return null;
+        const body=await res.json();
+        return body.available&&body.team===team&&body.page===page?body:null;
+      }).catch(()=>null);
+      const updates=fetch('/api/news-pulse/events',{signal}).then(async res=>{
+        if(!res.ok)return null;
+        const body=await res.json();
+        return Array.isArray(body.events)?currentFootballEvents(ingestFootballEvents([],body.events)):null;
+      }).catch(()=>null);
+      const list=await history;
+      if(!controller.signal.aborted){
+        if(list)setLists(list);
+        setPending(false);
+      }
+      const checked=await updates;
+      if(!controller.signal.aborted&&checked)setEvents(checked);
+    };
+    void refresh();
+    const timer=window.setInterval(refresh,600000);
+    return ()=>{controller.abort();window.clearInterval(timer);};
+  },[team]);
+  const years=seasons(team,edition,lists,events);
+  const year=years.includes(cycle)?cycle:years[0];
+  if(!year)return <p className="portalNoData" role="status">{loading||pending?'Loading portal records…':'No published portal records for this program yet.'}</p>;
+  const {review,rows,counts,additions,losses,net,partial,provider}=buildBoard(team,year,edition,lists,events);
+  const tabs=lanes.filter(l=>l==='Incoming'||counts[l]||(l==='Outgoing'&&!counts.Announced));
+  const lane=selected&&tabs.includes(selected)?selected:counts.Announced?'Announced':counts.Outgoing?'Outgoing':counts.Incoming?'Incoming':counts.Withdrawn?'Withdrawn':'Incoming';
+  const words=query.trim().toLowerCase().split(/\s+/);
+  const matches=rows.filter(r=>r.lane===lane&&words.every(s=>[r.name,r.detail,r.position,r.status].join(' ').toLowerCase().includes(s)));
+  const projected=counts.Announced>0;
+  const checkedAt=provider&&new Date(provider.observedAt*1000).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+  const outdated=provider&&(!provider.inLatest||stale||(year===years[0]&&Date.now()-provider.observedAt*1000>36*3600000));
+  const byPosition=new Map<string,number>();
+  for(const row of rows)if(row.lane!=='Withdrawn'){
+    const p=row.position||'Other';
+    byPosition.set(p,(byPosition.get(p)??0)+(row.lane==='Incoming'?1:-1));
+  }
+  async function share(){
+    try{
+      if(navigator.share)await navigator.share({title:'Fourth Down · Transfer Portal',url:location.href});
+      else{await navigator.clipboard.writeText(location.href);setNotice('Team link copied');}
+    }catch(e){if((e as Error).name!=='AbortError')setNotice('Copy the team link from your address bar.');}
+  }
+  return <div className="fdBoard">
+    <section className="fdCard" aria-label="Roster turnover">
+      <div className="fdBar">
+        {years.length>1&&<select value={year} aria-label="Portal season" onChange={e=>{setCycle(Number(e.target.value));setSelected(null);setQuery('');setSearch(false);}}>{years.map(y=><option key={y}>{y}</option>)}</select>}
+        <h2>{years.length===1?year+' ':''}Roster turnover</h2>
+        <button type="button" aria-label="Share team portal" onClick={share}><Share size={17}/></button>
+      </div>
+      {notice&&<small role="status">{notice}</small>}
+      <div className="fdTotals">
+        <div><h3>Lost</h3><strong className="fdRed">{signed(-losses)}</strong>
+          {projected&&<p>Announced <b>{counts.Announced}</b></p>}
+          {(!projected||counts.Outgoing>0)&&<p>Portal <b>{counts.Outgoing}</b></p>}
+          {!!review?.draft.length&&<p>NFL draft <b>{review.draft.length}</b></p>}
+        </div>
+        <div><h3>Added</h3><strong className="fdGreen">{signed(additions)}</strong>
+          {review?.signees&&<p>Signees <b>{review.signees.count}</b></p>}
+          <p>Incoming <b>{counts.Incoming}</b></p>
+        </div>
+        <div className="fdNet"><h3>Net</h3><strong className={net<0?'fdRed':net>0?'fdGreen':''}>{signed(net)}</strong><span>{projected?'Projected':'Tracked'} players</span></div>
+      </div>
+      <details className="fdBreakdown" key={year}>
+        <summary><ChevronRight size={16}/>Losses &amp; additions by position</summary>
+        <p>Portal players listed here{projected?', including announced plans':''}. Withdrawals are excluded.</p>
+        <div>{[...byPosition].sort(([a],[b])=>a.localeCompare(b)).map(([p,n])=><span key={p}>{p} <b className={n<0?'fdRed':n>0?'fdGreen':''}>{signed(n)}</b></span>)}</div>
+        {review?.draft.map(d=><p key={d.name}>NFL draft · <a href={d.source.url}>{d.name} ↗</a></p>)}
+        {review?.signees&&<p>Recruiting · <a href={review.signees.source.url}>{review.signees.count} signees ↗</a></p>}
+        <p>Net counts listed players only. Eligibility losses and unreported moves are excluded.</p>
+      </details>
+    </section>
+    <section className="fdCard" aria-label="Transfer tracker">
+      <div className="fdSwitch">
+        <h2>{year} portal</h2>
+        <div role="group" aria-label="Player movement">{tabs.map(t=><button key={t} type="button" aria-pressed={lane===t} onClick={()=>{setSelected(t);setQuery('');}}>{t} · {counts[t]}</button>)}</div>
+      </div>
+      <div className="fdMeta">
+        <span>{lane==='Announced'&&review?'Reported plans · '+date(review.asOf):lane==='Incoming'?'Reported destinations and confirmed arrivals':lane==='Withdrawn'?'Reported withdrawals':'Reported departures'}</span>
+        <button type="button" aria-label={search?'Close search':'Search portal players'} aria-expanded={search} onClick={()=>{setQuery('');setSearch(!search);}}>{search?<X size={18}/>:<Search size={17}/>}</button>
+      </div>
+      {search&&<input aria-label="Search this list" type="search" autoFocus value={query} onChange={e=>setQuery(e.target.value)} placeholder="Player, position or school"/>}
+      {partial&&<small role="status">Partial list · counts cover the players shown.</small>}
+      {outdated&&<small role="status">Last known provider records · {checkedAt}</small>}
+      {!matches.length&&<p role="status" className="fdBlank">{query?'No matches in this list.':!provider&&pending?'Checking team records…':!provider?'No incoming players in the reviewed reports. The full feed for this cycle is unavailable.':'No '+lane.toLowerCase()+' players in these records.'}</p>}
+      {matches.map((r,i)=><details className="fdPlayer" key={[year,lane,r.name,i].join(':')}>
+        <summary>
+          <span className="fdBadge">{r.report&&<small>#{r.report.jersey}</small>}{r.position||'—'}</span>
+          <span className="fdIdentity"><b>{r.name}</b><span>{r.detail}</span><em data-lane={lane}>{r.status}</em></span>
+          <ChevronDown size={16}/>
+        </summary>
+        <div>
+          {r.report&&review&&<p>Plans to enter the portal. Entry and destination remain unconfirmed. {r.report.bio&&<>Jersey from spring practice. </>} <a href={r.report.bio||review.roster}>Roster bio ↗</a></p>}
+          <p>{r.date&&r.date+' · '}<a href={r.source.url}>{r.source.publisher} ↗</a>{!r.report&&<> · <a href={'/transfers?player='+encodeURIComponent(r.name)}>Player history →</a></>}</p>
+        </div>
+      </details>)}
+      <footer>{review&&<>Announcements reviewed {date(review.asOf)}. </>}{provider?'Provider records observed '+checkedAt+'.':!pending&&'Full provider list unavailable.'}</footer>
+    </section>
+  </div>;
+}
