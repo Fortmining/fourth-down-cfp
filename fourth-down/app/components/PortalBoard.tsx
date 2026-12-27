@@ -16,7 +16,15 @@ const lanes:Lane[]=['Incoming','Announced','Outgoing','Withdrawn'];
 export default function PortalBoard({team,edition,stale,loading}:{team:string;edition?:Edition;stale?:boolean;loading:boolean}){
   const reports=usePortalUpdates();
   const [target,setTarget]=useState('');
-  useEffect(()=>{setTarget(new URLSearchParams(location.search).get('athlete')||'');},[team]);
+  const [portalPlayer,setPortalPlayer]=useState('');
+  useEffect(()=>{
+    const params=new URLSearchParams(location.search);
+    const linked=params.get('team')===team;
+    setTarget(linked?params.get('athlete')||'':'');
+    setPortalPlayer(linked?params.get('portalPlayer')||'':'');
+    setCycle(linked?Number(params.get('cycle'))||0:0);
+    setSelected(null);
+  },[team]);
   const focus=reports.moves.find(m=>m.team===team&&m.playerId===target);
   const focusId=focus?.playerId;
   useEffect(()=>{
@@ -59,13 +67,19 @@ export default function PortalBoard({team,edition,stale,loading}:{team:string;ed
     const timer=window.setInterval(refresh,600000);
     return ()=>{controller.abort();window.clearInterval(timer);};
   },[team]);
+  useEffect(()=>{
+    if(!portalPlayer||selected||pending)return;
+    const row=document.getElementById('linked-portal-player');
+    if(row instanceof HTMLDetailsElement){row.open=true;row.scrollIntoView({block:'center'});}
+  },[lists,portalPlayer,selected,pending,edition]);
   const years=seasons(team,edition,lists,events,reports.moves);
   const year=years.includes(cycle)?cycle:focus&&years.includes(focus.year)?focus.year:years[0];
   if(!year)return <div className="fdBoard"><p className="portalNoData" role="status">{loading||pending||reports.pending?'Loading portal records…':'No published portal records for this program yet.'}</p>
     <div className="fdStream"><span>{reports.label}</span><a href="/settings#portal-alerts">Portal alerts →</a></div></div>;
   const {review,rows,counts,additions,losses,net,partial,provider}=buildBoard(team,year,edition,lists,events,reports.moves);
   const tabs=lanes.filter(l=>l==='Incoming'||counts[l]||(l==='Outgoing'&&!counts.Announced));
-  const focused=target?rows.find(r=>r.athlete===target):undefined;
+  const byName=portalPlayer?rows.filter(r=>r.name===portalPlayer):[];
+  const focused=target?rows.find(r=>r.athlete===target):byName.length===1?byName[0]:undefined;
   const lane=selected&&tabs.includes(selected)?selected:focused?.lane??(counts.Announced?'Announced':counts.Outgoing?'Outgoing':counts.Incoming?'Incoming':counts.Withdrawn?'Withdrawn':'Incoming');
   const words=query.trim().toLowerCase().split(/\s+/);
   const matches=rows.filter(r=>r.lane===lane&&words.every(s=>[r.name,r.detail,r.position,r.status].join(' ').toLowerCase().includes(s)));
@@ -86,7 +100,7 @@ export default function PortalBoard({team,edition,stale,loading}:{team:string;ed
   return <div className="fdBoard">
     <section className="fdCard" aria-label="Roster turnover">
       <div className="fdBar">
-        {years.length>1&&<select value={year} aria-label="Portal season" onChange={e=>{setTarget('');setCycle(Number(e.target.value));setSelected(null);setQuery('');setSearch(false);}}>{years.map(y=><option key={y}>{y}</option>)}</select>}
+        {years.length>1&&<select value={year} aria-label="Portal season" onChange={e=>{setPortalPlayer('');setTarget('');setCycle(Number(e.target.value));setSelected(null);setQuery('');setSearch(false);}}>{years.map(y=><option key={y}>{y}</option>)}</select>}
         <h2>{years.length===1?year+' ':''}Roster turnover</h2>
         <button type="button" aria-label="Share team portal" onClick={share}><Share size={17}/></button>
       </div>
@@ -126,7 +140,7 @@ export default function PortalBoard({team,edition,stale,loading}:{team:string;ed
       {partial&&<small role="status">Partial list · counts cover the players shown.</small>}
       {outdated&&<small role="status">Last known provider records · {checkedAt}</small>}
       {!matches.length&&<p role="status" className="fdBlank">{query?'No matches in this list.':!provider&&pending?'Checking team records…':!provider?'No incoming players in the reviewed reports. The full feed for this cycle is unavailable.':'No '+lane.toLowerCase()+' players in these records.'}</p>}
-      {matches.map((r,i)=><details className="fdPlayer" id={r.athlete?'athlete-'+r.athlete:undefined} key={[year,lane,r.name,i].join(':')}>
+      {matches.map((r,i)=><details className="fdPlayer" id={portalPlayer&&focused===r?'linked-portal-player':r.athlete?'athlete-'+r.athlete:undefined} key={[year,lane,r.name,i].join(':')}>
         <summary>
           <span className="fdBadge">{r.report&&<small>#{r.report.jersey}</small>}{r.position||'—'}</span>
           <span className="fdIdentity"><b>{r.name}</b><span>{r.detail}</span><em data-lane={lane}>{r.status}</em></span>

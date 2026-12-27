@@ -5,12 +5,16 @@ export const DRAFT='fourth-down-alert-draft-v071';
 export const CONTROL='fourth-down-push-control-v1';
 export type PushControl={id:string;token:string};
 export function readControl():PushControl|null {try{return JSON.parse(localStorage.getItem(CONTROL)||'null');}catch{return null;}}
-export async function writeWorker(p:AlertPreferences){
+export async function writeWorker(p:AlertPreferences,requirePortal=false){
  let registration=await navigator.serviceWorker?.getRegistration('/');if(!registration?.active)throw Error('Device notification worker is unavailable. Renew notifications on this device.');
  // Load the current worker before sending per-follow options to an older installed PWA.
  if(registration.update){await registration.update();const installing=registration.installing||registration.waiting;if(installing)await new Promise<void>((resolve,reject)=>{const timeout=setTimeout(()=>{installing.removeEventListener('statechange',changed);reject(Error('Device worker update needs retry.'));},8000);function changed(){if(installing!.state==='activated'){clearTimeout(timeout);installing!.removeEventListener('statechange',changed);resolve();}else if(installing!.state==='redundant'){clearTimeout(timeout);reject(Error('Device worker update needs retry.'));}}installing.addEventListener('statechange',changed);changed();});registration=await navigator.serviceWorker.getRegistration('/');if(!registration?.active)throw Error('Device delivery controls need retry.');}
- const worker=await new Promise<{pulseNewsVersion?:number}>((resolve,reject)=>{const channel=new MessageChannel();const timeout=setTimeout(()=>{channel.port1.close();reject(Error('Device delivery controls need retry.'));},5000);channel.port1.onmessage=e=>{clearTimeout(timeout);channel.port1.close();if(e.data?.ok)resolve(e.data);else reject(Error('Device delivery controls need retry.'));};registration.active!.postMessage({type:'alert-preferences',preferences:p},[channel.port2]);});
- if(worker.pulseNewsVersion===1)await confirmPulseWorker().catch(()=>{});
+ const worker=await new Promise<{pulseNewsVersion?:number;portalVersion?:number}>((resolve,reject)=>{const channel=new MessageChannel();const timeout=setTimeout(()=>{channel.port1.close();reject(Error('Device delivery controls need retry.'));},5000);channel.port1.onmessage=e=>{clearTimeout(timeout);channel.port1.close();if(e.data?.ok)resolve(e.data);else reject(Error('Device delivery controls need retry.'));};registration.active!.postMessage({type:'alert-preferences',preferences:p},[channel.port2]);});
+ if(requirePortal&&worker.portalVersion!==1)throw Error('Close and reopen Fourth Down to update the notification worker, then retry.');
+ if(worker.pulseNewsVersion===1){
+  const confirmation=confirmPulseWorker(worker.portalVersion);
+  if(requirePortal)await confirmation;else await confirmation.catch(()=>{});
+ }
 }
 function commit(p:AlertPreferences){localStorage.setItem(PREFS,JSON.stringify(p));window.dispatchEvent(new Event(CHANGED));}
 function keyBytes(key:string){return Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));}
@@ -70,7 +74,7 @@ export function refreshExistingNotificationWorker():Promise<void>{
   try{
    const registration=await navigator.serviceWorker.getRegistration('/');await registration?.update();
    if(!registration?.active?.postMessage)return;
-   const report=await new Promise<{workerBuild?:string;pulseNewsVersion?:number;settingsPresent?:boolean}>(resolve=>{const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve({});},1500);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data||{});};registration.active!.postMessage({type:'alert-diagnostics'},[channel.port2]);});
+   const report=await new Promise<{workerBuild?:string;pulseNewsVersion?:number;portalVersion?:number;settingsPresent?:boolean}>(resolve=>{const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve({});},1500);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data||{});};registration.active!.postMessage({type:'alert-diagnostics'},[channel.port2]);});
    if(!report.settingsPresent||report.pulseNewsVersion!==1){
     // Repair missing worker storage from the saved server choices. Never submit
     // a draft, request permission, create transport, or change user preferences.
@@ -78,7 +82,7 @@ export function refreshExistingNotificationWorker():Promise<void>{
     const response=await fetch('/api/alerts/subscription',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(5000),body:JSON.stringify({action:'verify',...control})});
     if(!response.ok)throw Error('Saved device choices unavailable');
     const saved=await response.json();await writeWorker(normalizePreferences(saved.preferences));
-   }else if(report.pulseNewsVersion===1||report.workerBuild==='pulse-evidence-20261130')await confirmPulseWorker();else lastWorkerRefresh=0;
+   }else if(report.pulseNewsVersion===1||report.workerBuild==='pulse-evidence-20261130')await confirmPulseWorker(report.portalVersion);else lastWorkerRefresh=0;
   }catch{lastWorkerRefresh=0;}
  })().finally(()=>{workerRefresh=undefined;});
  return workerRefresh;
@@ -163,8 +167,8 @@ export async function recoverStaleDevice():Promise<string>{
  }
 }
 
-async function confirmPulseWorker(){
+async function confirmPulseWorker(portalVersion?:number){
  const control=readControl();if(!control)return;
- const response=await fetch('/api/alerts/subscription',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(5000),body:JSON.stringify({action:'worker-ready',...control,pulseNewsVersion:1})});
+ const response=await fetch('/api/alerts/subscription',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(5000),body:JSON.stringify({action:'worker-ready',...control,pulseNewsVersion:1,portalVersion})});
  if(!response.ok)throw Error('News worker confirmation unavailable');
 }

@@ -82,9 +82,9 @@ export default function AlertSettings({teams}:Props) {
  }
  async function enableDesktop(){if(!hasAlerts(preferences)){setStatus('Choose the alerts you want below, then enable desktop notifications. Favorites and follows are saved separately for each browser.');return;}await save();}
  async function inspectDevice(){if(working.current)return;working.current=true;setBusy(true);setInspectionStatus('Reading this device and saving its report…');try{setInspectionStatus(await inspectThisDevice());}catch(e){setInspectionStatus(e instanceof Error?e.message:'Device inspection failed.');}finally{working.current=false;setBusy(false);}}
- async function testDelivery(mode?:'background'|'pulse') {
+ async function testDelivery(mode?:'background'|'pulse'|'portal'|'portal-status') {
   if(!control||working.current)return;working.current=true;setBusy(true);
-  try{await writeWorker(normalizePreferences(read(PREFS,null)));const r=await fetch('/api/alerts/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...control,mode})});const result=await r.json();setStatus(result.message||result.error||'Test could not be confirmed.');}
+  try{if(mode!=='portal-status')await writeWorker(normalizePreferences(read(PREFS,null)),mode==='portal');const r=await fetch('/api/alerts/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...control,mode})});const result=await r.json();setStatus(result.message||result.error||'Test could not be confirmed.');}
   catch{setStatus('Test delivery could not be confirmed.');}finally{working.current=false;setBusy(false);}
  }
  async function renewDevice(){
@@ -102,7 +102,7 @@ export default function AlertSettings({teams}:Props) {
  async function unsubscribe() {
   if(working.current)return;working.current=true;setBusy(true);setStatus('');
   try{
-   const off={...preferences,pulseNews:{teamNews:false,playerAvailability:false,rosterRecruiting:false,nationalNews:false},pulse:preferences.pulse?{...preferences.pulse,enabled:false}:undefined,following:{...preferences.following!,enabled:false},myTeams:{...preferences.myTeams,enabled:false},breaking:{...preferences.breaking,enabled:false}};
+   const off={...preferences,pulseNews:{teamNews:false,playerAvailability:false,rosterRecruiting:false,transferPortal:false,nationalNews:false},pulse:preferences.pulse?{...preferences.pulse,enabled:false}:undefined,following:{...preferences.following!,enabled:false},myTeams:{...preferences.myTeams,enabled:false},breaking:{...preferences.breaking,enabled:false}};
    change(off);
    if('serviceWorker' in navigator)await writeWorker(off);
    if(control){
@@ -134,11 +134,19 @@ export default function AlertSettings({teams}:Props) {
   </section>}
   <details className="notificationSection" id="portal-alerts"><summary>Pulse news<span className="settingDisclosure" aria-hidden="true"/></summary>
    <fieldset disabled={!ready||busy}><legend>Pulse news alerts</legend>
-    <p>Choose Recruiting and transfer portal for new reports about your favorite or followed teams. Alerts include reported plans, entries and withdrawals. Save your changes on this device.</p>
+    <p>Get new transfer reports for your favorite and followed teams. Up to six per six hours, separate from recruiting. Save changes to test on this device.</p>
     <div className="alertTypeChoices">{pulseNewsTypes.map(type=>{
      const key=pulseNewsSetting(type);
      return <label key={type}><input type="checkbox" checked={(preferences.pulseNews??pulseNewsDefaults)[key]} onChange={e=>change({...preferences,pulseNews:{...(preferences.pulseNews??pulseNewsDefaults),[key]:e.target.checked}})}/>{pulseNewsLabels[type]}</label>;
     })}</div>
+    {preferences.pulseNews?.transferPortal&&<>
+      <p>{!preferences.favorites.length?'Add a favorite team to test delivery.':dirty||!active?'Save changes before testing.':'Send a test for '+preferences.favorites[0].name+' to this device only.'}</p>
+      <div className="alertActions">
+        <button type="button" disabled={!active||dirty||!preferences.favorites.length||permission!=='granted'||browserSubscribed!==true} onClick={()=>testDelivery('portal')}>Send transfer test</button>
+        <button type="button" disabled={!active||dirty} onClick={()=>testDelivery('portal-status')}>Check test result</button>
+      </div>
+      {status&&<p role="status">{status}</p>}
+    </>}
    </fieldset>
   </details>
   <PulsePreferences value={preferences.pulse} disabled={!ready||busy} onChange={pulse=>change({...preferences,pulse})}/>

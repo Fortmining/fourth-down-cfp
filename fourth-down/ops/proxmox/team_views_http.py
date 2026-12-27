@@ -160,6 +160,64 @@ def read_players(directory, key):
     return body
 
 
+def publication_seal(histories):
+    digest = hashlib.sha256()
+    for name, raw in sorted(histories.items()):
+        digest.update(name.encode('ascii') + b':' + hashlib.sha256(raw).digest())
+    return digest.hexdigest().encode('ascii')
+
+
+def portal_snapshot(directory, teams):
+    """Read only the newest single-cycle, single-observation CFBD cohort.
+    Empty programs are not asserted to have zero moves. Decline mixed generations
+    during publication and bounded/truncated team histories instead of alerting."""
+    fd = os.open('portal.seal', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    with os.fdopen(fd, 'rb') as seal:
+        if not stat.S_ISREG(os.fstat(seal.fileno()).st_mode):
+            raise ValueError('Invalid publication seal')
+        expected = seal.read(65)
+    histories = {}
+    selected = {}
+    latest = 0
+    size = 0
+    for team in sorted(teams):
+        try:
+            raw = read_history(directory, team)
+        except FileNotFoundError:
+            continue
+        histories['history-' + team] = raw
+        size += len(raw)
+        if size > 32 * 1024 * 1024:
+            raise ValueError('History aggregate too large')
+        packet = json.loads(raw)
+        cycle = max((c for c in packet['cycles'] if c['source'] == 'CollegeFootballData API'),
+                    key=lambda c: c['year'], default=None)
+        if cycle is None:
+            continue
+        year = cycle['year']
+        latest = max(latest, year)
+        if not cycle['inLatest']:
+            continue
+        records = [r for r in packet['records'] if r['year'] == year]
+        if any(sum(r['direction'] == d for r in records) != cycle[d] for d in ('incoming', 'outgoing')):
+            raise ValueError('Truncated portal snapshot')
+        selected[team] = (year, cycle['observedAt'], records)
+    if publication_seal(histories) != expected:
+        raise ValueError('Incomplete history publication')
+    stamps = {stamp for year, stamp, _ in selected.values() if year == latest}
+    if not stamps:
+        raise FileNotFoundError
+    if len(stamps) != 1:
+        raise ValueError('Publication in progress')
+    rows = [dict(r, team=team) for team, (year, _, records) in selected.items()
+            if year == latest for r in records]
+    body = json.dumps(dict(version=1, programs=len(teams), year=latest,
+                           observedAt=stamps.pop(), records=rows), separators=(',', ':')).encode()
+    if not rows or len(body) > HISTORY_LIMIT:
+        raise ValueError('Empty or oversized portal snapshot')
+    return body
+
+
 def read_national(directory):
     # Team resource 0 is the national aggregate, never an individual FBS team.
     # It uses the existing authenticated /v1/teams route admitted by the tunnel.
@@ -237,7 +295,8 @@ class Handler(BaseHTTPRequestHandler):
         insight = INSIGHT_PATH.fullmatch(target)
         player = PLAYER_PATH.fullmatch(target)
         history = HISTORY_PATH.fullmatch(target)
-        if not match and not insight and not player and not history:
+        portal = target == '/v1/teams/0?portal=current'
+        if not match and not insight and not player and not history and not portal:
             self.reply(404)
             return
         credentials = self.headers.get_all('Authorization', [])
@@ -252,7 +311,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404)
             return
         try:
-            body = history_page(read_history(settings['directory'], team), int(history[2])) if history else read_players(settings['directory'], player[1]) if player else (read_national(settings['directory']) if team == '0' else read_insight(settings['directory'], insight[1]) if insight else read_view(settings['directory'], team))
+            body = portal_snapshot(settings['directory'], settings['teams']) if portal else history_page(read_history(settings['directory'], team), int(history[2])) if history else read_players(settings['directory'], player[1]) if player else (read_national(settings['directory']) if team == '0' else read_insight(settings['directory'], insight[1]) if insight else read_view(settings['directory'], team))
         except FileNotFoundError:
             self.reply(404)
             return

@@ -40,7 +40,7 @@ test('national feed to program, board and opt-in alert for each FBS program',()=
    const prefs=defaultAlertPreferences();
    prefs.favorites=[{id:t.id,name:t.name}];
    assert.equal(selectedEvent(event,prefs),false);
-   prefs.pulseNews!.rosterRecruiting=true;
+   prefs.pulseNews!.transferPortal=true;
    assert.equal(selectedEvent(event,prefs),true);
    prefs.favorites=[];
    assert.equal(selectedEvent(event,prefs),false);
@@ -104,7 +104,7 @@ test('installed alert worker eligibility matches server opt-in and team targetin
  const selected=()=>runInNewContext(sw+'\nselected(message,prefs)',{self:{addEventListener(){}},message,prefs});
  prefs.favorites=[{id:'2633',name:'Tennessee'}];
  assert.equal(selected(),false);
- prefs.pulseNews!.rosterRecruiting=true;
+ prefs.pulseNews!.transferPortal=true;
  assert.equal(selected(),true);
  prefs.favorites=[{id:'61',name:'Georgia'}];
  assert.equal(selected(),false);
@@ -140,4 +140,11 @@ test('alternative intent wording needs roster and program evidence even when the
    const ambiguous=portalRoster(['30','2579'].map(teamId=>({teamId,name:'Alex Example',espnId:teamId})),2026);
    assert.equal(reducePortal(null,packet({...item,teamIds:[]}),ambiguous,now).changes.length,0);
  }
+});
+
+test('national roundup binds separate claims to the school in each clause',()=>{
+ const headline='Tennessee Volunteers RB Alex Example confirms he will enter the transfer portal; Georgia Bulldogs RB Alex Example has put his name into the transfer portal';
+ const stories=stream(article(headline));
+ assert.deepEqual(stories.changes.map(c=>[c.team,c.kind]),[['2633','intent'],['61','entered']]);
+ assert.equal(stream(article('Georgia Bulldogs and Tennessee Volunteers RB Alex Example enters the transfer portal')).changes.length,0);
 });

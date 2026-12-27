@@ -1,3 +1,4 @@
+import {advanceProvider,readPortalSnapshot,portalDelivery,type ProviderState} from './portal-provider';
 import {unstable_cache} from 'next/cache';
 import catalog from '../data/player-image-catalog-2026.json';
 import {playerIndex} from './players-reader';
@@ -9,7 +10,7 @@ import {portalRoster,reducePortal,currentMoves,portalAlerts,visibleChanges,type 
 
 const key='fd:pulse-news:v1:portal-observations';
 const scheduled=()=>process.env.VERCEL_ENV==='production'||process.env.FOURTH_DOWN_PULSE_NEWS_PUSH==='isolated-preview-v1';
-type Checkpoint={at:number;stream:Stream};
+type Checkpoint={at:number;stream:Stream;provider?:ProviderState;since?:number;accepted?:boolean};
 
 async function roster(){
   const live=await playerIndex().catch(()=>null);
@@ -34,16 +35,28 @@ async function checkpoint():Promise<Checkpoint|null>{
 // enqueue an alert. The dispatcher's lease serializes refreshes and its delivery
 // claims suppress repeated sends while a report is inside the retry window.
 export async function refreshPortal(packet:NewsPacket,now:number){
-  if(!scheduled()||packet.mode!=='live')return null;
-  const [previous,index]=await Promise.all([checkpoint(),roster()]);
+  if(!scheduled())return null;
+  const [previous,index,snapshot]=await Promise.all([checkpoint(),roster(),readPortalSnapshot(now)]);
   if(previous&&previous.at>=now)return null;
-  const stream=reducePortal(previous?.stream??null,packet,index,now);
-  if(!stream.feeds)return null;
-  const saved=await redis('SET',key,JSON.stringify({at:now,stream}),'EX',180*86400);
+  const live=packet.mode==='live';
+  const stream=reducePortal(previous?.stream??null,live?packet:{...packet,mode:'unavailable',items:[]},index,now);
+  const provider=advanceProvider(previous?.provider,snapshot,now);
+  const accepted=!!snapshot&&provider?.at===snapshot.observedAt*1000;
+  // Start RSS once a live feed has actually been observed. Never page through
+  // old reports when a deployment starts or when the first feed reconnects.
+  const since=previous?.since??(live&&stream.healthy?now:undefined);
+  const saved=await redis('SET',key,JSON.stringify({at:now,stream,provider,since,accepted}),'EX',180*86400);
   if(saved!=='OK')throw Error('Portal checkpoint unavailable');
-  return {events:portalAlerts(stream.changes,now),
+  const moves=currentMoves(stream.changes);
+  const delivery=portalDelivery(provider,moves,now);
+  return {events:[...portalAlerts(delivery.reports,now).filter(e=>since!==undefined&&e.observedAt>since),...delivery.provider],
     health:{checkedAt:stream.checkedAt,feeds:stream.feeds,healthy:stream.healthy,programs:stream.programs,
-      partial:stream.partial,players:currentMoves(stream.changes).length}};
+      partial:stream.partial,players:moves.length,provider:summary(provider,accepted)}};
+}
+
+function summary(p:ProviderState|undefined,accepted=false){
+  return p?{year:p.year,observedAt:p.at,teamsWithRecords:p.teams,teamRows:p.rows,
+    ambiguous:p.ambiguous,current:accepted&&Date.now()-p.at<36*3600000}:null;
 }
 
 const readUpdates=unstable_cache(async()=>{
@@ -63,6 +76,6 @@ const readUpdates=unstable_cache(async()=>{
   }
   if(!stream)throw Error('No portal reports available');
   const {changes,...coverage}=stream;
-  return {...coverage,scheduled:recent,moves:currentMoves(visibleChanges(changes,Date.now(),publicSources))};
+  return {...coverage,provider:summary(stored?.provider,recent&&stored?.accepted),scheduled:recent,moves:currentMoves(visibleChanges(changes,Date.now(),publicSources))};
 },['fd-portal-reports-v1'],{revalidate:240});
 export async function portalUpdates(){return readUpdates();}

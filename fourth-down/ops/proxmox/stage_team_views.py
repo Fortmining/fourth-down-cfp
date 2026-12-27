@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import tempfile
 
-from team_views_http import read_history, read_view, registry
+from team_views_http import read_history, read_view, registry, publication_seal
 
 
 def stage(args):
@@ -29,7 +29,10 @@ def stage(args):
     for team in teams:
         if 'history-' + team not in histories:
             (args.destination / ('history-' + team + '.json')).unlink(missing_ok=True)
-    for team, body in {**views, **histories}.items():
+    # Publish the digest last. Partially staged histories cannot seed alerts.
+    files = {name + '.json': body for name, body in {**views, **histories}.items()}
+    files['portal.seal'] = publication_seal(histories)
+    for filename, body in files.items():
         fd, path = tempfile.mkstemp(dir=args.destination, suffix='.pending')
         pending = Path(path)
         try:
@@ -38,7 +41,7 @@ def stage(args):
                 os.fchmod(stream.fileno(), 0o644)
                 stream.flush()
                 os.fsync(stream.fileno())
-            pending.replace(args.destination / (team + '.json'))
+            pending.replace(args.destination / filename)
         finally:
             pending.unlink(missing_ok=True)
     directory = os.open(args.destination, os.O_RDONLY | os.O_DIRECTORY)

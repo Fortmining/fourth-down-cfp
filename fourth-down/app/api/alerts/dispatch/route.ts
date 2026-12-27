@@ -77,11 +77,14 @@ export async function GET(request:Request) {
   }
   // Carry only explicit transient failures across baselines. Every attempt still
   // re-reads subscriptions, preferences, eligibility and existing event claims.
+  const pulseNews = await loadPulseNewsAlerts(feed,Date.now()).catch(async()=>{await schedulerAudit({kind:"pulse-news-cache-unavailable"});return [];});
+  const currentPortal=(id:string)=>!id.startsWith('pulse-news:portal:')||pulseNews.some(e=>e.id===id);
+  const newsKey=(device:string,id:string)=>'fd:pulse-news:v1:budget:'+(id.startsWith('pulse-news:portal:')?'portal:':'')+device;
   const retryEvents:RetryAlert[]=[];
   for(const event of (previousRun?.retryEvents||[]).slice(0,50)) {
+   if(!currentPortal(event.id))continue;
    if(event.expiresAt>observedAt){merged.set(event.id,{...(merged.get(event.id)||event),retryCount:event.retryCount,retryAt:event.retryAt} as RetryAlert);if(event.retryAt>observedAt)retryEvents.push(event);}
   }
-  const pulseNews = await loadPulseNewsAlerts(feed,Date.now()).catch(async()=>{await schedulerAudit({kind:"pulse-news-cache-unavailable"});return [];});
   const pendingPushes:PendingPush[]=[];
   const deliveryHealth:{deviceAlias:string;eventId:string;status:string}[]=[];
   for(const pending of ((previousRun?.pendingPushes||[]) as PendingPush[]).slice(-50)) {
@@ -91,12 +94,12 @@ export async function GET(request:Request) {
    const status=receiptHealth(outcome);
    if(status==='complete'||status==='suppressed')continue;
    const retry=pending.event??pulseNews.find(event=>event.id===pending.eventId) as RetryAlert|undefined;
-   if(status==='worker-failed'&&retry&&retry.expiresAt!>observedAt&&(retry.retryCount??0)<2){
+   if(status==='worker-failed'&&currentPortal(pending.eventId)&&retry&&retry.expiresAt!>observedAt&&(retry.retryCount??0)<2){
     const current=await loadSubscription(pending.id);
     if(current){
      const deliveryId=current.deliveryId??current.id;
      await redis('DEL',`fd:v05:sent:${deliveryId}:${pending.eventId}`);
-     if(pending.eventId.startsWith('pulse-news:'))await redis('EVAL',"local count=tonumber(redis.call('GET',KEYS[1]) or '0'); if count>0 then return redis.call('DECR',KEYS[1]) end; return 0",1,`fd:pulse-news:v1:budget:${deliveryId}`);
+     if(pending.eventId.startsWith('pulse-news:'))await redis('EVAL',"local count=tonumber(redis.call('GET',KEYS[1]) or '0'); if count>0 then return redis.call('DECR',KEYS[1]) end; return 0",1,newsKey(deliveryId,pending.eventId));
      const next={...retry,retryCount:(retry.retryCount??0)+1};merged.set(next.id,next);
      await schedulerAudit({kind:'worker-retry-scheduled',deviceAlias:pending.id.slice(0,12),eventId:pending.eventId,status});
      continue;
@@ -144,7 +147,7 @@ export async function GET(request:Request) {
      // runs the same news-capable selection code, without changing its preferences.
      const report=JSON.parse(await redis('GET',`fd:v06:device-report:${record.id}`)||'null');
      const audit=await redis('LRANGE',`fd:v06:audit:${record.id}`,0,199);
-     const builds=new Set(['game-push-diag-20261031','pulse-renewal-20261130','push-storage-retry-20261201']);
+     const builds=new Set(['portal-ready-20261227','game-push-diag-20261031','pulse-renewal-20261130','push-storage-retry-20261201']);
      const proof=report?.subscriptionKeysMatch===true&&report?.workerEvidence?.settingsPresent===true&&builds.has(report?.workerEvidence?.workerBuild)||audit.some((raw:string)=>{const entry=JSON.parse(raw);return entry.kind==='browser-displayed'&&builds.has(entry.workerBuild);});
      if(proof)provenNewsWorkers.add(record.id.slice(0,12));
     }
@@ -166,7 +169,7 @@ export async function GET(request:Request) {
      if(isNews && !selectedEvent(event,record.preferences)){newsSummary.filtered++;continue;}
      // Re-read immediately before delivery so settings/unsubscribe take effect.
      const current=await loadSubscription(record.id);if(!current)continue;
-     if(isNews&&!current.pulseNewsReady){newsSummary.awaitingWorker++;continue;}
+     if(isNews&&(!current.pulseNewsReady||(event.types.includes('newsTransfer')&&!current.portalWorkerReady))){newsSummary.awaitingWorker++;continue;}
      if(event.types.every(t=>t.startsWith('pulse'))&&!current.preferences.pulse?.enabled)continue;
      const deliveryId=current.deliveryId??current.id;
      const eligibility=notificationEligibility(event,current);let types=eligibility.types;
@@ -189,9 +192,10 @@ export async function GET(request:Request) {
      }
      const effective=national&&!legacy&&event.pulseContent?{...event,...event.pulseContent}:event;
      const {ttl,urgency}=pushDeliveryPolicy({...effective,types},Date.now());if(ttl<=0)continue;
-     const newsBudgetKey = `fd:pulse-news:v1:budget:${deliveryId}`;
+     const newsBudgetKey = newsKey(deliveryId,event.id);
+     const newsLimit=event.types.includes('newsTransfer')?6:2;
      const newsBudget = isNews ? Number(await redis('GET',newsBudgetKey).catch(()=>Infinity)||0) : 0;
-     if(isNews && newsBudget>=2){newsSummary.rateLimited++;continue;}
+     if(isNews && newsBudget>=newsLimit){newsSummary.rateLimited++;continue;}
      const claim=`fd:v05:sent:${deliveryId}:${event.id}`;
      if(!await redis('SET',claim,'claimed','NX','EX',isNews?14*86400:60*60*24*400)){if(isNews)newsSummary.duplicates++;await redis('INCR','fd:v05:duplicates-suppressed');await deliveryAudit(current.id,{kind:'duplicate-suppressed',runId,eventId:event.id});continue;}
      let deliveryStage='receipt-storage',newsBudgetReserved=false;
@@ -270,9 +274,10 @@ async function deliverBackgroundTests() {
    if(!await redis('HDEL','fd:v05:background-tests',id))continue;
    if(job.expiresAt<now)continue;
    const sub=await loadSubscription(id);if(!sub||!hasAlerts(sub.preferences))continue;
+   if(job.event?.types?.includes('newsTransfer')&&!sub.portalWorkerReady)continue;
    if(job.event&&(!notificationEligibility(job.event,sub).types.length||!selectedEvent(job.event,sub.preferences)))continue;
    if(!await redis('SET',`fd:v05:sent:${id}:${job.eventId}`,'claimed','NX','EX',86400))continue;
-   await redis('SET',`fd:v05:receipt:${tokenHash(job.receipt)}`,JSON.stringify({id,kind:job.event?'pulse-test':'background',eventId:job.eventId}),'EX',300);
+   await redis('SET',`fd:v05:receipt:${tokenHash(job.receipt)}`,JSON.stringify({id,kind:job.event?.types?.includes('newsTransfer')?'portal-test':job.event?'pulse-test':'background',eventId:job.eventId}),'EX',300);
    try{
     const providerResponse=await webpush.sendNotification(sub.subscription,JSON.stringify(job.event?{...job.event,receipt:job.receipt}:{id:job.eventId,test:true,types:[],teamIds:[],title:'Fourth Down · Background test',body:'The scheduled check sent this test. This is not a game or breaking-news alert.',url:'/#alerts',receipt:job.receipt}),{TTL:300,urgency:'normal',timeout:5000});sent++;
     if(job.event){await appendDeliveryAudit(id,{kind:'provider-accepted',eventId:job.eventId,test:true,status:providerResponse?.statusCode??null});console.info('Pulse test provider accepted',JSON.stringify({deviceAlias:id.slice(0,12),eventId:job.eventId,status:providerResponse?.statusCode??null}));}

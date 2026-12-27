@@ -33,8 +33,11 @@ async function refreshPulseNews(feed: AlertFeed, now: number) {
     return kickoff >= now-5*3600_000 && kickoff <= now+72*3600_000 &&
       game.teams.length===2 && game.teams.every(team=>hasSecAvailability(team.id));
   });
-  const packetPromise = newsPacket(true);
-  const officialPromise = hasSecGame ? loadSecSnapshot(feed.season,now) : Promise.resolve(null);
+  const packetPromise = newsPacket(true).catch(() => ({
+    version:1,mode:'unavailable',evaluatedAt:new Date(now).toISOString(),items:[],sources:[],pushDelivery:false,
+    freshness:[],
+  } as import('./news-pulse').NewsPacket));
+  const officialPromise = hasSecGame ? loadSecSnapshot(feed.season,now).catch(()=>null) : Promise.resolve(null);
   const [packet, official] = await Promise.all([packetPromise,officialPromise]);
   const classification:PulseClassification={input:0,rejected:{},events:0};
   const portal=await refreshPortal(packet,Math.max(now,Date.now())).catch(()=>{
