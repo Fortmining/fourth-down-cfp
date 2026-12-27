@@ -1,3 +1,4 @@
+import type {Snapshot} from './portal-provider.ts';
 import type {TransferHistory} from './transfer-history-client';
 
 /** Union of the bounded per-team transfer summaries. Counts come from the provider
@@ -9,6 +10,8 @@ export type NationalPortal={
   cycles:number[];records:TransferRecord[];teams:{team:string;year:number;incoming:number;outgoing:number}[];
   coverage:{programs:number;loaded:number;missing:string[];truncatedTeams:number;staleTeams:number;complete:boolean};
   oldestObservedAt:number|null;
+  byYear?:Record<number,{programs:number;partial:number;lastKnown:number;oldest:number|null}>;
+  classes?:{team:string;year:number;reported:number;observedAt:number;current:boolean}[];
   /** The latest refresh returned nothing; these are the previous records. */
   refreshFailed?:boolean;
 };
@@ -46,14 +49,48 @@ export function withHistory(summary:TeamTransfers,history:TransferHistory|null):
   return [current?{...current,stale:summary.stale}:summary,...rows.filter(r=>r.year!==summary.year)];
 }
 
+// The sealed current publication can arrive ahead of a cached summary or
+// while a team page is unavailable. Preserve every other observed season.
+export function includeSnapshot(loaded:TeamTransfers[],snapshot:Snapshot|null){
+  if(!snapshot)return loaded;
+  const fresh=new Map<string,TeamTransfers>();
+  for(const {team,direction,...record} of snapshot.records){
+    let row=fresh.get(team);
+    if(!row){
+      row={team,year:snapshot.year,observedAt:snapshot.observedAt,inLatest:true,stale:false,
+        incoming:{count:0,examples:[]},outgoing:{count:0,examples:[]}};
+      fresh.set(team,row);
+    }
+    row[direction].examples.push(record);
+    row[direction].count++;
+  }
+  const result:TeamTransfers[]=[];
+  for(const row of loaded){
+    const next=fresh.get(row.team);
+    if(row.year===snapshot.year&&next){
+      if(row.observedAt<=next.observedAt)continue;
+      fresh.delete(row.team);
+    }
+    result.push(row.year<snapshot.year?{...row,historical:true}:row);
+  }
+  return result.concat([...fresh.values()]);
+}
+
 export function buildNationalPortal(programs:string[],loaded:TeamTransfers[],now=Date.now()):NationalPortal {
   const records=new Map<string,TransferRecord>();
+  const byYear:NonNullable<NationalPortal['byYear']>={};
   const teams:NationalPortal['teams']=[];
   const truncatedTeams=new Set<string>(),staleTeams=new Set<string>();
   for(const row of loaded){
     // An earlier cycle is not expected to refresh, so age does not make it stale.
     if(!row.historical&&(row.stale||!row.inLatest||now-row.observedAt*1000>36*3600000))staleTeams.add(row.team);
-    if(row.incoming.examples.length<row.incoming.count||row.outgoing.examples.length<row.outgoing.count)truncatedTeams.add(row.team);
+    const metrics=byYear[row.year]??={programs:0,partial:0,lastKnown:0,oldest:null};
+    metrics.programs++;
+    metrics.oldest=Math.min(metrics.oldest??row.observedAt,row.observedAt);
+    if(!row.inLatest||row.stale||(!row.historical&&now-row.observedAt*1000>36*3600000))metrics.lastKnown++;
+    if(row.incoming.examples.length<row.incoming.count||row.outgoing.examples.length<row.outgoing.count){
+      truncatedTeams.add(row.team);metrics.partial++;
+    }
     teams.push({team:row.team,year:row.year,incoming:row.incoming.count,outgoing:row.outgoing.count});
     for(const side of ['incoming','outgoing'] as const)for(const p of row[side].examples){
       const key=JSON.stringify([row.year,p.name,p.origin,p.destination,p.date,p.position]);
@@ -76,7 +113,7 @@ export function buildNationalPortal(programs:string[],loaded:TeamTransfers[],now
   return {
     cycles:[...new Set(loaded.map(r=>r.year))].sort((a,b)=>b-a),
     records:[...records.values()].sort((a,b)=>b.date.localeCompare(a.date)||a.name.localeCompare(b.name)),
-    teams,
+    teams,byYear,
     coverage:{programs:programs.length,loaded:have.size,missing,truncatedTeams:truncatedTeams.size,staleTeams:staleTeams.size,
       complete:!missing.length&&!truncatedTeams.size&&!staleTeams.size},
     oldestObservedAt:loaded.some(r=>!r.historical)?Math.min(...loaded.filter(r=>!r.historical).map(r=>r.observedAt)):null,

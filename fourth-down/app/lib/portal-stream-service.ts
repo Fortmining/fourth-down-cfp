@@ -1,3 +1,4 @@
+import {portalYear} from './roster-cycle';
 import {advanceProvider,readPortalSnapshot,portalDelivery,type ProviderState} from './portal-provider';
 import {unstable_cache} from 'next/cache';
 import catalog from '../data/player-image-catalog-2026.json';
@@ -10,7 +11,7 @@ import {portalRoster,reducePortal,currentMoves,portalAlerts,visibleChanges,type 
 
 const key='fd:pulse-news:v1:portal-observations';
 const scheduled=()=>process.env.VERCEL_ENV==='production'||process.env.FOURTH_DOWN_PULSE_NEWS_PUSH==='isolated-preview-v1';
-type Checkpoint={at:number;stream:Stream;provider?:ProviderState;since?:number;accepted?:boolean};
+type Checkpoint={at:number;stream:Stream;provider?:ProviderState;since?:number;accepted?:boolean;automaticSince?:number};
 
 async function roster(){
   const live=await playerIndex().catch(()=>null);
@@ -45,12 +46,21 @@ export async function refreshPortal(packet:NewsPacket,now:number){
   // Start RSS once a live feed has actually been observed. Never page through
   // old reports when a deployment starts or when the first feed reconnects.
   const since=previous?.since??(live&&stream.healthy?now:undefined);
-  const saved=await redis('SET',key,JSON.stringify({at:now,stream,provider,since,accepted}),'EX',180*86400);
+  // Arm only on a validated, sealed, current-cycle observation and a complete
+  // matching index. First activation and recovery never replay the backlog.
+  const ready=accepted&&stream.programs===138&&provider?.year===portalYear(now);
+  const continuous=previous?.provider?.year===provider?.year&&previous?.accepted&&now-previous.at<36*3600000;
+  const automaticSince=ready?(continuous?previous?.automaticSince??now:now):undefined;
+  const saved=await redis('SET',key,JSON.stringify({at:now,stream,provider,since,accepted,automaticSince}),'EX',180*86400);
   if(saved!=='OK')throw Error('Portal checkpoint unavailable');
   const moves=currentMoves(stream.changes);
   const delivery=portalDelivery(provider,moves,now);
-  return {events:[...portalAlerts(delivery.reports,now).filter(e=>since!==undefined&&e.observedAt>since),...delivery.provider],
-    health:{checkedAt:stream.checkedAt,feeds:stream.feeds,healthy:stream.healthy,programs:stream.programs,
+  const isolated=process.env.VERCEL_ENV!=='production';
+  const automatic=isolated||automaticSince!==undefined;
+  const candidates=[...portalAlerts(delivery.reports.filter(c=>c.year===portalYear(now)),now)
+    .filter(e=>since!==undefined&&e.observedAt>since),...delivery.provider];
+  return {automatic,events:candidates.filter(e=>isolated||(automaticSince!==undefined&&e.observedAt>automaticSince)),
+    health:{automatic,checkedAt:stream.checkedAt,feeds:stream.feeds,healthy:stream.healthy,programs:stream.programs,
       partial:stream.partial,players:moves.length,provider:summary(provider,accepted)}};
 }
 
@@ -76,6 +86,8 @@ const readUpdates=unstable_cache(async()=>{
   }
   if(!stream)throw Error('No portal reports available');
   const {changes,...coverage}=stream;
-  return {...coverage,provider:summary(stored?.provider,recent&&stored?.accepted),scheduled:recent,moves:currentMoves(visibleChanges(changes,Date.now(),publicSources))};
-},['fd-portal-reports-v1'],{revalidate:240});
+  const automatic=process.env.VERCEL_ENV==='production'&&recent&&stored?.automaticSince!==undefined&&
+    stored.accepted===true&&stored.provider?.year===portalYear()&&Date.now()-stored.provider.at<36*3600000;
+  return {...coverage,automatic,provider:summary(stored?.provider,recent&&stored?.accepted),scheduled:recent,moves:currentMoves(visibleChanges(changes,Date.now(),publicSources))};
+},['fd-portal-reports-v2'],{revalidate:240});
 export async function portalUpdates(){return readUpdates();}

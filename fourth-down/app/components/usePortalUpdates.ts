@@ -2,7 +2,7 @@
 import {useEffect,useState} from 'react';
 import type {Change,Stream} from '../lib/portal-stream';
 
-type Reports=Omit<Stream,'changes'>&{moves:Change[];scheduled:boolean};
+type Reports=Omit<Stream,'changes'>&{moves:Change[];scheduled:boolean;automatic?:boolean};
 const initial:Reports={checkedAt:0,programs:0,healthy:0,feeds:0,partial:true,scheduled:false,moves:[]};
 
 export default function usePortalUpdates(){

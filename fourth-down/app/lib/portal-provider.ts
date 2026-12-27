@@ -1,3 +1,4 @@
+import {portalYear as yearOf} from './roster-cycle.ts';
 import {createHash} from 'node:crypto';
 import {readerConfig} from './cfbd-http-reader.ts';
 import {isPulseTeam,pulseTeamNames,school} from './pulse-teams.ts';
@@ -17,9 +18,6 @@ const max=4*1024*1024;
 const fold=(s:string)=>s.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g,'');
 const hash=(s:string)=>createHash('sha256').update(s).digest('hex').slice(0,24);
 const keyFor=(year:number,team:string,name:string,side='outgoing')=>hash([year,team,side,fold(name)].join('/'));
-const yearOf=(now:number)=>{
-  const t=new Date(now);return t.getUTCFullYear()+Number(t.getUTCMonth()===11);
-};
 function validRow(row:Row,year:number){
   return row&&Object.keys(row).every(k=>['name','position','origin','destination','direction','year','date','withdrawn','team'].includes(k))&&
     row.year===year&&isPulseTeam(row.team)&&[row.name,row.position,row.origin,row.destination,row.date].every(

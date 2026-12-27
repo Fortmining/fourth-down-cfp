@@ -8,7 +8,8 @@ import type {Feed,Game} from '../lib/tracker-types';
 import type {TeamDetail} from '../lib/team-detail';
 import {displayRecord} from '../lib/playoff/record-view';
 import {watchClock} from '../lib/watchlist';
-import {buildBoard,seasons} from '../lib/portal-board';
+import {portalYear,recruitingYear} from '../lib/roster-cycle';
+import {buildBoard} from '../lib/portal-board';
 import {NEWS_PILOT_UI} from '../lib/news-pulse';
 import useFanPreferences from './useFanPreferences';
 import {useTeamObservation} from './useTeamObservation';
@@ -73,8 +74,9 @@ function Matchup({game,feed,odds,team}:{game:Game;feed:Feed|null;odds:boolean;te
 
 function Movement({id}:{id:string}){
  const observation=useTeamObservation(id),reports=usePortalUpdates();
- const recruits=observation?.data?.recruits,transfers=observation?.data?.transfers;
- const year=seasons(id,transfers,null,[],reports.moves)[0];
+ const cls=recruitingYear(),transfers=observation?.data?.transfers;
+ const recruits=observation?.data?.recruits?.year===cls?observation.data.recruits:undefined;
+ const year=portalYear();
  const board=year?buildBoard(id,year,transfers,null,[],reports.moves):null;
  const featured=board?.rows.filter(t=>t.lane!=='Withdrawn').sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3)??[];
  return <section className="fdRosterBox" aria-label="Roster updates">
@@ -84,18 +86,18 @@ function Movement({id}:{id:string}){
        href={'/transfers?team='+id+'&cycle='+year+'&portalPlayer='+encodeURIComponent(row.name)}>
        <span>{row.position||'—'}</span><b>{row.name}</b><small>{row.status}</small>
     </Link>)}
-    {!featured.length&&<p>{!observation||reports.pending?'Loading transfers…':'See the team tracker for available records.'}</p>}
+    {!featured.length&&<p>{!observation||reports.pending?'Loading transfers…':board?.provider?'View team records.':'Awaiting '+year+' data.'}</p>}
     {board?.review&&<small>Reports reviewed {board.review.asOf}</small>}
     {transfers?.year===year&&transfers&&<small>{observation?.stale||!transfers.inLatest?'Last known data':'CFBD'} · {new Date(transfers.observedAt*1000).toLocaleDateString()}</small>}
    </div>
    <div>
-    <Link className="fdSubhead" href={'/recruiting?team='+id}><GraduationCap size={19}/><h2>{recruits?.year} Recruiting</h2><ChevronRight size={18}/></Link>
+    <Link className="fdSubhead" href={'/recruiting?team='+id}><GraduationCap size={19}/><h2>{cls} Recruiting</h2><ChevronRight size={18}/></Link>
     {recruits?<><p><strong>{recruits.value.reported}</strong> reported commitments</p>
      {recruits.value.prospects.slice(0,2).map(p=><div key={p.id} className="fdMove">
        <span>{p.position||'—'}</span><b>{p.name}</b>{!!p.stars&&<small>{p.stars} ★</small>}
      </div>)}
      <small>{observation?.stale||!recruits.inLatest?'Last known data':'CFBD'} · {new Date(recruits.observedAt*1000).toLocaleDateString()}</small></>:
-     <p>{observation?'Browse commitments and signings.':'Loading commitments…'}</p>}
+     <p>{observation?'Awaiting '+cls+' commitments.':'Loading commitments…'}</p>}
    </div>
  </section>;
 }

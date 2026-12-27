@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildNationalPortal,filterTransfers} from '../app/lib/portal-national.ts';
+import {buildNationalPortal,includeSnapshot,filterTransfers} from '../app/lib/portal-national.ts';
 import {previewPublicRead,readPublicTeam} from '../app/lib/public-team-view.ts';
 
 const move={year:2026,name:'A Player',position:'QB',origin:'Alpha',destination:'Beta',date:'2026-01-02T00:00:00Z'};
@@ -34,4 +34,22 @@ test('public read is Preview-only, unconfigured-only, and schema checked',async(
   assert.equal(previewPublicRead({VERCEL_ENV:'preview',PULSE_CFBD_READ:'approved-v1'}),false);
   const bad=await readPublicTeam('333',(async()=>Response.json({view:{version:1,team:'2',datasets:{}}})) as typeof fetch);
   assert.equal(bad.view,null);
+});
+
+test('current snapshot supplements 2026 history without duplicates and cannot replace fresher data',()=>{
+ const prior=team('2',{outgoing:{count:40,examples:[move]}});
+ const published={version:1 as const,programs:138,year:2027,observedAt,records:[
+   {...move,year:2027,team:'2',direction:'outgoing' as const},
+   {...move,year:2027,team:'145',direction:'incoming' as const}]};
+ const rows=includeSnapshot([prior,{...prior,year:2027}],published);
+ const national=buildNationalPortal(['2','145'],rows,now);
+ assert.deepEqual(national.cycles,[2027,2026]);
+ assert.equal(national.byYear?.[2026].partial,1);
+ assert.equal(national.byYear?.[2027].partial,0);
+ assert.equal(national.byYear?.[2027].programs,2);
+ assert.equal(national.records.length,2);
+ assert.equal(national.records.find(r=>r.year===2027)?.destinationId,'145');
+ const newer={...prior,observedAt:observedAt+1,year:2027};
+ assert.equal(includeSnapshot([newer],published).find(r=>r.team==='2'),newer);
+ assert.deepEqual(includeSnapshot([prior],null),[prior]);
 });

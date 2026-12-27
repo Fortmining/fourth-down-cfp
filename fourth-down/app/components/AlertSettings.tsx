@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from 'react';
+import usePortalUpdates from './usePortalUpdates';
 import {pulseNewsDefaults,pulseNewsLabels,pulseNewsSetting} from '../lib/pulse-news-preferences';
 import { defaultGameAlerts,defaultAlertPreferences,hasAlerts,normalizePreferences,type AlertPreferences } from '../lib/alerts';
 import {DRAFT,RENEWAL,renewThisDevice,recoverStaleDevice,checkDeviceCapability,persistNotifications,writeWorker} from '../lib/notification-client';
@@ -14,6 +15,7 @@ type Team={id:string;name:string};
 type Props={teams:Team[]};
 function read<T>(key:string,fallback:T):T {try{return JSON.parse(localStorage.getItem(key)||'null')??fallback;}catch{return fallback;}}
 export default function AlertSettings({teams}:Props) {
+ const tracker=usePortalUpdates();
  const [preferences,setPreferences]=useState(defaultAlertPreferences);
  const [config,setConfig]=useState<{available:boolean;publicKey:string|null}|null>(null);
  const [control,setControl]=useState<Control|null>(null);
@@ -143,8 +145,8 @@ export default function AlertSettings({teams}:Props) {
   !supported?'Open the installed app for push':active&&!subscribed?'Check device & delivery below':
   !config?'Checking delivery…':!config.available?'Delivery unavailable here':subscribed?'Enabled on this device':'Off on this device';
  const newsOptions=[
-   ['newsTransfer',ArrowRightLeft,'Transfer portal tracker','Test alerts only · Automatic alerts pending'],
-   ['newsRecruiting',GraduationCap,'Recruiting','Commitments, signings and portal headlines'],
+   ['newsTransfer',ArrowRightLeft,'Transfer portal tracker',tracker.pending?'Checking tracker…':tracker.automatic?'New reports and moves for teams you follow':'Tests available · Automatic alerts wait for verified portal data'],
+   ['newsRecruiting',GraduationCap,'Recruiting',tracker.automatic?'Commitments and signings':'Commitments, signings and portal headlines'],
    ['newsAvailability',HeartPulse,'Injuries & availability','Player status updates'],
    ['newsTeam',Newspaper,'Team news','Breaking stories for your teams'],
    ['newsNational',Radio,'National news','Major stories across college football']

@@ -7,29 +7,31 @@ import {hasSecAvailability,readSecAvailability,type OfficialAvailability} from '
 import {redis} from './push-store';
 
 const KEY = 'fd:pulse-news:v1:';
-// Keep the production tracker collecting while delivery is limited to device tests.
-// Only the isolated preview can exercise the automatic transfer delivery path.
-const automatedPortal = () => process.env.VERCEL_ENV !== 'production' &&
-  process.env.FOURTH_DOWN_PULSE_NEWS_PUSH === 'isolated-preview-v1';
 // A changed classifier must run once after rollout even if the previous build
 // still owns its refresh timer. The events and delivery identities stay shared.
-const CHECK_KEY = KEY+'check:portal-v1';
+const CHECK_KEY = KEY+'check:portal-v2';
 type SecSnapshot = {rows: OfficialAvailability[]; previous: OfficialAvailability[]; leaders: string[]};
 
 export async function loadPulseNewsAlerts(feed: AlertFeed, now: number): Promise<AlertEvent[]> {
   if (process.env.VERCEL_ENV !== 'production' && process.env.FOURTH_DOWN_PULSE_NEWS_PUSH !== 'isolated-preview-v1') return [];
   const cached = await redis('GET',KEY+'events');
+  let failed=false;
   if (await redis('SET',CHECK_KEY,'1','NX','EX',600)) {
     try { return await refreshPulseNews(feed,now); }
     catch {
+      failed=true;
       console.error('Pulse news pipeline refresh failed');
       const old=JSON.parse(await redis('GET',KEY+'health').catch(()=>null)||'null');
       await redis('SET',KEY+'health',JSON.stringify({...old,at:new Date().toISOString(),status:'refresh-failed'}),'EX',86400).catch(()=>{});
       await redis('DEL',CHECK_KEY).catch(()=>{});
     }
   }
-  return (cached ? JSON.parse(cached) : []).filter((event:AlertEvent)=>event.expiresAt!>now &&
-    (automatedPortal() || (!event.id.startsWith('pulse-news:portal:') && !event.types.includes('newsTransfer'))));
+  // Only the gated refresh writes new transfer events. Keep the usual
+  // expiry, per-device worker readiness, opt-in and delivery claims on retries.
+  const rows:(AlertEvent&{trackerUntil?:number})[]=cached?JSON.parse(cached):[];
+  return rows.filter(event=>event.expiresAt!>now&&
+    ((!event.id.startsWith('pulse-news:portal:')&&!event.types.includes('newsTransfer'))||
+    (!failed&&!!event.trackerUntil&&event.trackerUntil>now))).map(({trackerUntil,...event})=>event);
 }
 
 async function refreshPulseNews(feed: AlertFeed, now: number) {
@@ -49,10 +51,12 @@ async function refreshPulseNews(feed: AlertFeed, now: number) {
     console.error('Portal refresh failed');
     return null;
   });
-  const events = pulseNewsEvents(packet,now,official?.rows,new Set(official?.leaders),official?.previous,classification,automatedPortal());
-  if(portal&&automatedPortal())events.push(...portal.events);
+  const events = pulseNewsEvents(packet,now,official?.rows,new Set(official?.leaders),official?.previous,classification,portal?.automatic===true);
+  if(portal?.automatic)events.push(...portal.events);
   classification.events=events.length;
-  await redis('SET',KEY+'events',JSON.stringify(events),'EX',7200);
+  const trackerUntil=Math.min(now+600_000,(portal?.health.provider?.observedAt??now)+36*3600_000);
+  const cache=events.map(e=>e.types.includes('newsTransfer')?{...e,trackerUntil}:e);
+  await redis('SET',KEY+'events',JSON.stringify(cache),'EX',7200);
   const old=JSON.parse(await redis('GET',KEY+'health')||'null');
   const sources=(packet.freshness||[]).filter(source=>source.sourceId);
   const successful=sources.filter(source=>source.status==='checked'&&source.lastSuccessAt&&now-Date.parse(source.lastSuccessAt)<2*3600_000);

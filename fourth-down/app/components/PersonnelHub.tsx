@@ -26,12 +26,13 @@ export default function PersonnelHub({portal=false}:{portal?:boolean}){
    window.addEventListener('popstate',sync);
    return ()=>window.removeEventListener('popstate',sync);
  },[portal]);
- function select(id:string,all=false){
+ function select(id:string,all=false,year?:number){
    setTeam(id);setNational(all);
    const url=new URL(location.href);
    if(id)url.searchParams.set('team',id);else url.searchParams.delete('team');
    if(all)url.searchParams.set('view','national');else url.searchParams.delete('view');
    url.searchParams.delete('portalPlayer');url.searchParams.delete('cycle');url.searchParams.delete('player');url.searchParams.delete('athlete');
+   if(id&&year)url.searchParams.set('cycle',String(year));
    history.pushState(null,'',url);
    window.scrollTo({top:0,behavior:'instant'});
  }
@@ -63,7 +64,7 @@ export default function PersonnelHub({portal=false}:{portal?:boolean}){
         <button type="button" aria-pressed={!national} onClick={()=>select('')}>By team</button>
         <button type="button" aria-pressed={national} onClick={()=>select('',true)}>National search</button>
       </div>}
-      {national?<NationalPortal onTeam={id=>select(id)}/>:<ProgramGrid onSelect={id=>select(id)}/>}
+      {national?<NationalPortal onTeam={(id,year)=>select(id,false,year)}/>:<ProgramGrid onSelect={id=>select(id)}/>}
       {!portal&&<PulseEventTracker desk="recruiting" team="" audience={audience}/>}
     </>}
    </div>

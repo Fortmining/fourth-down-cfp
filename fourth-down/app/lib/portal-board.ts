@@ -1,3 +1,4 @@
+import {portalYear} from './roster-cycle.ts';
 import type {Change} from './portal-stream.ts';
 import type {FootballEvent} from './pulse-events.ts';
 import type {TeamTransfers} from './portal-national.ts';
@@ -14,8 +15,9 @@ export type Edition = Pick<TeamTransfers,'year'|'observedAt'|'inLatest'> & {
 };
 export const keyOf=(s:string)=>s.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const cfbd={publisher:'CollegeFootballData',url:'https://collegefootballdata.com/'};
-export function seasons(team:string, edition:Edition|undefined, history:TransferHistory|null, events:readonly FootballEvent[],moves:readonly Change[]=[]){
+export function seasons(team:string, edition:Edition|undefined, history:TransferHistory|null, events:readonly FootballEvent[],moves:readonly Change[]=[],now=Date.now()){
   return [...new Set([
+    portalYear(now),
     ...moves.filter(m=>m.team===team&&m.kind!=='disputed').map(m=>m.year),
     ...reviews.filter(r=>r.team===team).map(r=>r.year),
     ...(edition?[edition.year]:[]),
@@ -97,7 +99,14 @@ export function buildBoard(team:string,year:number,edition:Edition|undefined,his
   }
   const counts={Incoming:0,Announced:0,Outgoing:0,Withdrawn:0};
   for(const row of rows)counts[row.lane]++;
-  const losses=counts.Outgoing+counts.Announced+(review?.draft.length??0);
-  const additions=counts.Incoming+(review?.signees?.count??0);
-  return {review,rows,counts,losses,additions,net:additions-losses,provider,partial};
+  // With a truncated list we cannot match every withdrawal, announcement or
+  // official arrival against the missing names. Show the raw provider totals
+  // separately and never add unmatched reports to those totals.
+  const totals=partial?{
+    Incoming:full?.incoming??summary!.value.incoming.count,
+    Outgoing:full?.outgoing??summary!.value.outgoing.count
+  }:null;
+  const losses=totals?.Outgoing??(counts.Outgoing+counts.Announced+(review?.draft.length??0));
+  const additions=totals?.Incoming??(counts.Incoming+(review?.signees?.count??0));
+  return {review,rows,counts,losses,additions,net:additions-losses,provider,partial,totals};
 }

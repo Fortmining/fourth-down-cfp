@@ -108,3 +108,8 @@
 .fdBoard .fdStream{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:0 15px 9px;font-size:12px;color:var(--fd-mute)}
 .fdBoard .fdStream a{margin-left:auto;display:inline-flex;align-items:center;min-height:32px;font-weight:700;color:var(--fd-gold)}
 .fdBoard .fdPlayer[id]{scroll-margin-top:90px}
+
+.fdBoard .fdWaiting{padding:20px 14px 12px}
+.fdBoard .fdWaiting h3{font-size:21px;color:var(--fd-text);letter-spacing:.02em}
+.fdBoard .fdWaiting p{margin:8px 0;color:var(--fd-mute);font-size:14px}
+.fdBoard .fdWaiting button{color:var(--fd-gold);font-weight:700;min-height:44px}

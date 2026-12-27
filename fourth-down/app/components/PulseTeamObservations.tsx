@@ -1,4 +1,5 @@
 'use client';
+import {recruitingYear} from '../lib/roster-cycle';
 import {useState} from 'react';
 import Link from 'next/link';
 import PlayerArtwork from './PlayerArtwork';
@@ -31,19 +32,22 @@ export default function PulseTeamObservations({desk,team,setTeam,audience,hideTe
  const roster=usePlayerRoster(desk==='team'?selected:'');
  const stats=identifyStatsPlayers(roster?.statistics??playerEdition(selected,primary?.data?.playerStats),roster);
  const comparison=useTeamObservation(desk==='team'&&opponent!==selected?opponent:'');
- const data=primary?.data;
+ const cls=recruitingYear();
+ const source=primary?.data;
+ const data=source&&{...source,recruits:source.recruits?.year===cls?source.recruits:undefined,
+   classRank:source.classRank?.year===cls?source.classRank:undefined};
  const recruiting=desk==='signing'||desk==='recruiting';
- const available=recruiting?data?.recruits||data?.classRank:desk==='portal'?data?.transfers:data?.analytics||data?.roster||data?.teamStats||data?.playerStats;
+ const available=recruiting?data?.recruits:desk==='portal'?data?.transfers:data?.analytics||data?.roster||data?.teamStats||data?.playerStats;
  const panel=<section className="newsEmpty scoutingPanel" aria-label="Team observations">
-  <h2>{recruiting?'Reported recruiting class':desk==='portal'?'Transfer records by season':'Team scouting'}</h2>
+  <h2>{recruiting?cls+' recruiting class':desk==='portal'?(data?.transfers?.year||'')+' provider summary':'Team scouting'}</h2>
   {!hideTeamPicker&&<label>{recruiting?'Recruiting team':desk==='portal'?'Portal team':'Scouting team'} <select value={selected} onChange={event=>setTeam(event.target.value)}>
     <option value="">Choose a team</option>{pulseTeams.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
   </select></label>}
   {primary?.stale&&<p role="status">Showing the last verified team records while updates are unavailable. Check each observation date below.</p>}
-  {selected&&!available&&<p role="status">{!primary?'Loading team records…':'No sourced edition available for this team and view.'}</p>}
+  {selected&&!available&&<p role="status">{!primary?'Loading team records…':recruiting?'Awaiting '+cls+' recruiting data.':'No sourced edition available for this team and view.'}</p>}
   {recruiting&&data?.recruits&&<><p>{data.recruits.value.reported} reported commitments · {data.recruits.year}.</p><p className="personnelPreviewNote">Player preview · {data.recruits.value.prospects.length} supplied records. This preview is not the full class. Official signings appear in the separate confirmed-signing timeline.</p>
    <div className="prospectGrid">{data.recruits.value.prospects.map(p=><article className="prospectCard" key={p.id}><span className="statusTag">Reported commitment</span><div className="prospectIdentity"><span className="playerAvatar" aria-hidden="true">{p.name.split(' ').slice(0,2).map(n=>n[0]).join('')}</span><div><h3>{p.name}</h3><small>{p.position||'Position unlisted'}</small></div></div><div className="prospectMetrics"><span>{p.stars?`${p.stars} ★`:'Stars unavailable'}</span><span>{p.rank?`No. ${p.rank} recruit`:'Rank unavailable'}</span></div></article>)}</div><Credit row={data.recruits}/></>}
-  {recruiting&&selected&&primary&&!data?.classRank?.value.rank&&<p>Class ranking is currently unavailable{data?.recruits?.year?` for ${data.recruits.year}`:''}. Reported commitments remain separate from official signings.</p>}
+  {recruiting&&selected&&data?.recruits&&!data.classRank?.value.rank&&<p>Class ranking is currently unavailable{data?.recruits?.year?` for ${data.recruits.year}`:''}. Reported commitments remain separate from official signings.</p>}
   {recruiting&&data?.classRank?.value.rank&&<p>Class ranking · No. {data.classRank.value.rank} <Credit row={data.classRank}/></p>}
   {desk==='portal'&&data?.transfers&&now-data.transfers.observedAt*1000>36*3600000&&<p role="status">Transfer data is stale. These are the last sourced records, not a current portal update.</p>}
   {desk==='portal'&&data?.transfers&&<><PositionMoves incoming={data.transfers.value.incoming.examples} outgoing={data.transfers.value.outgoing.examples} totalIn={data.transfers.value.incoming.count} totalOut={data.transfers.value.outgoing.count}/><label>Search supplied team records <input type="search" value={transferQuery} onChange={e=>setTransferQuery(e.target.value)} placeholder="Player, position, or school" /></label>{(['incoming','outgoing'] as const).map(key=>{
@@ -70,7 +74,7 @@ export default function PulseTeamObservations({desk,team,setTeam,audience,hideTe
  if(desk!=='portal'||!hideTeamPicker||!selected)return panel;
  return <>
   <PortalBoard key={selected} team={selected} edition={data?.transfers} stale={primary?.stale} loading={!primary}/>
-  <details key={'source-'+selected} className="fdProvider"><summary>Provider totals, search &amp; history</summary>{panel}</details>
+  <details key={'source-'+selected} className="fdProvider"><summary>{data?.transfers?.year} provider totals &amp; history</summary>{panel}</details>
  </>;
 }
 
