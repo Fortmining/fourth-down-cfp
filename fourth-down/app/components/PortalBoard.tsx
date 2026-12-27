@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {ChevronDown,Search,Share,ChevronRight,X} from 'lucide-react';
+import usePortalUpdates from './usePortalUpdates';
 import {buildBoard,seasons,type Edition,type Lane} from '../lib/portal-board';
 import {loadTransferHistory,type TransferHistory} from '../lib/transfer-history-client';
 import {currentFootballEvents,ingestFootballEvents,type FootballEvent} from '../lib/pulse-events';
@@ -13,6 +14,15 @@ const date=(value:string)=>new Date(value+'T12:00:00Z').toLocaleDateString('en-U
 const lanes:Lane[]=['Incoming','Announced','Outgoing','Withdrawn'];
 
 export default function PortalBoard({team,edition,stale,loading}:{team:string;edition?:Edition;stale?:boolean;loading:boolean}){
+  const reports=usePortalUpdates();
+  const [target,setTarget]=useState('');
+  useEffect(()=>{setTarget(new URLSearchParams(location.search).get('athlete')||'');},[team]);
+  const focus=reports.moves.find(m=>m.team===team&&m.playerId===target);
+  useEffect(()=>{
+    if(!focus)return;
+    const card=document.getElementById('athlete-'+focus.playerId);
+    if(card instanceof HTMLDetailsElement){card.open=true;card.scrollIntoView({block:'center'});}
+  },[focus?.playerId]);
   const [events,setEvents]=useState<readonly FootballEvent[]>(officialFootballEvents);
   const [lists,setLists]=useState<TransferHistory|null>(null);
   const [pending,setPending]=useState(true);
@@ -48,12 +58,14 @@ export default function PortalBoard({team,edition,stale,loading}:{team:string;ed
     const timer=window.setInterval(refresh,600000);
     return ()=>{controller.abort();window.clearInterval(timer);};
   },[team]);
-  const years=seasons(team,edition,lists,events);
-  const year=years.includes(cycle)?cycle:years[0];
-  if(!year)return <p className="portalNoData" role="status">{loading||pending?'Loading portal records…':'No published portal records for this program yet.'}</p>;
-  const {review,rows,counts,additions,losses,net,partial,provider}=buildBoard(team,year,edition,lists,events);
+  const years=seasons(team,edition,lists,events,reports.moves);
+  const year=years.includes(cycle)?cycle:focus&&years.includes(focus.year)?focus.year:years[0];
+  if(!year)return <div className="fdBoard"><p className="portalNoData" role="status">{loading||pending||reports.pending?'Loading portal records…':'No published portal records for this program yet.'}</p>
+    <div className="fdStream"><span>{reports.label}</span><a href="/settings#portal-alerts">Portal alerts →</a></div></div>;
+  const {review,rows,counts,additions,losses,net,partial,provider}=buildBoard(team,year,edition,lists,events,reports.moves);
   const tabs=lanes.filter(l=>l==='Incoming'||counts[l]||(l==='Outgoing'&&!counts.Announced));
-  const lane=selected&&tabs.includes(selected)?selected:counts.Announced?'Announced':counts.Outgoing?'Outgoing':counts.Incoming?'Incoming':counts.Withdrawn?'Withdrawn':'Incoming';
+  const focused=target?rows.find(r=>r.athlete===target):undefined;
+  const lane=selected&&tabs.includes(selected)?selected:focused?.lane??(counts.Announced?'Announced':counts.Outgoing?'Outgoing':counts.Incoming?'Incoming':counts.Withdrawn?'Withdrawn':'Incoming');
   const words=query.trim().toLowerCase().split(/\s+/);
   const matches=rows.filter(r=>r.lane===lane&&words.every(s=>[r.name,r.detail,r.position,r.status].join(' ').toLowerCase().includes(s)));
   const projected=counts.Announced>0;
@@ -73,7 +85,7 @@ export default function PortalBoard({team,edition,stale,loading}:{team:string;ed
   return <div className="fdBoard">
     <section className="fdCard" aria-label="Roster turnover">
       <div className="fdBar">
-        {years.length>1&&<select value={year} aria-label="Portal season" onChange={e=>{setCycle(Number(e.target.value));setSelected(null);setQuery('');setSearch(false);}}>{years.map(y=><option key={y}>{y}</option>)}</select>}
+        {years.length>1&&<select value={year} aria-label="Portal season" onChange={e=>{setTarget('');setCycle(Number(e.target.value));setSelected(null);setQuery('');setSearch(false);}}>{years.map(y=><option key={y}>{y}</option>)}</select>}
         <h2>{years.length===1?year+' ':''}Roster turnover</h2>
         <button type="button" aria-label="Share team portal" onClick={share}><Share size={17}/></button>
       </div>
@@ -102,17 +114,18 @@ export default function PortalBoard({team,edition,stale,loading}:{team:string;ed
     <section className="fdCard" aria-label="Transfer tracker">
       <div className="fdSwitch">
         <h2>{year} portal</h2>
-        <div role="group" aria-label="Player movement">{tabs.map(t=><button key={t} type="button" aria-pressed={lane===t} onClick={()=>{setSelected(t);setQuery('');}}>{t} · {counts[t]}</button>)}</div>
+        <div role="group" aria-label="Player movement">{tabs.map(t=><button key={t} type="button" aria-pressed={lane===t} onClick={()=>{setTarget('');setSelected(t);setQuery('');}}>{t} · {counts[t]}</button>)}</div>
       </div>
       <div className="fdMeta">
-        <span>{lane==='Announced'&&review?'Reported plans · '+date(review.asOf):lane==='Incoming'?'Reported destinations and confirmed arrivals':lane==='Withdrawn'?'Reported withdrawals':'Reported departures'}</span>
+        <span>{lane==='Announced'?'Reported plans to enter':lane==='Incoming'?'Reported destinations and confirmed arrivals':lane==='Withdrawn'?'Reported withdrawals':'Reported departures'}</span>
         <button type="button" aria-label={search?'Close search':'Search portal players'} aria-expanded={search} onClick={()=>{setQuery('');setSearch(!search);}}>{search?<X size={18}/>:<Search size={17}/>}</button>
       </div>
+      <div className="fdStream"><span>{reports.label}</span><a href="/settings#portal-alerts">Portal alerts →</a></div>
       {search&&<input aria-label="Search this list" type="search" autoFocus value={query} onChange={e=>setQuery(e.target.value)} placeholder="Player, position or school"/>}
       {partial&&<small role="status">Partial list · counts cover the players shown.</small>}
       {outdated&&<small role="status">Last known provider records · {checkedAt}</small>}
       {!matches.length&&<p role="status" className="fdBlank">{query?'No matches in this list.':!provider&&pending?'Checking team records…':!provider?'No incoming players in the reviewed reports. The full feed for this cycle is unavailable.':'No '+lane.toLowerCase()+' players in these records.'}</p>}
-      {matches.map((r,i)=><details className="fdPlayer" key={[year,lane,r.name,i].join(':')}>
+      {matches.map((r,i)=><details className="fdPlayer" id={r.athlete?'athlete-'+r.athlete:undefined} key={[year,lane,r.name,i].join(':')}>
         <summary>
           <span className="fdBadge">{r.report&&<small>#{r.report.jersey}</small>}{r.position||'—'}</span>
           <span className="fdIdentity"><b>{r.name}</b><span>{r.detail}</span><em data-lane={lane}>{r.status}</em></span>
@@ -120,10 +133,10 @@ export default function PortalBoard({team,edition,stale,loading}:{team:string;ed
         </summary>
         <div>
           {r.report&&review&&<p>Plans to enter the portal. Entry and destination remain unconfirmed. {r.report.bio&&<>Jersey from spring practice. </>} <a href={r.report.bio||review.roster}>Roster bio ↗</a></p>}
-          <p>{r.date&&r.date+' · '}<a href={r.source.url}>{r.source.publisher} ↗</a>{!r.report&&<> · <a href={'/transfers?player='+encodeURIComponent(r.name)}>Player history →</a></>}</p>
+          <p>{r.date&&r.date+' · '}<a href={r.source.url}>{r.source.publisher} ↗</a>{!r.report&&r.lane!=='Announced'&&<> · <a href={'/transfers?player='+encodeURIComponent(r.name)}>Player history →</a></>}</p>
         </div>
       </details>)}
-      <footer>{review&&<>Announcements reviewed {date(review.asOf)}. </>}{provider?'Provider records observed '+checkedAt+'.':!pending&&'Full provider list unavailable.'}</footer>
+      <footer>{reports.programs>0&&<>Feed reports are matched against {reports.programs} team rosters. Some announcements may be missing. </>}{review&&<>Announcements reviewed {date(review.asOf)}. </>}{provider?'Provider records observed '+checkedAt+'.':!pending&&'Full provider list unavailable.'}</footer>
     </section>
   </div>;
 }

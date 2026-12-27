@@ -64,7 +64,7 @@ export const pulsePersonKey = (value: string) => value.toLowerCase().replace(/[^
 const digest = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 24);
 
 export type PulseClassification = {input:number;rejected:Record<string,number>;events:number};
-export function pulseNewsEvents(packet: NewsPacket, now: number, official: OfficialAvailability[] = [], significantPlayers: ReadonlySet<string> = new Set(), previous: OfficialAvailability[] = [], diagnostics?:PulseClassification): AlertEvent[] {
+export function pulseNewsEvents(packet: NewsPacket, now: number, official: OfficialAvailability[] = [], significantPlayers: ReadonlySet<string> = new Set(), previous: OfficialAvailability[] = [], diagnostics?:PulseClassification, portalManaged=false): AlertEvent[] {
   const events = new Map<string, AlertEvent>();
   const reject=(reason:string)=>{if(diagnostics)diagnostics.rejected[reason]=(diagnostics.rejected[reason]||0)+1;};
   if(diagnostics){diagnostics.input=packet.items.length;diagnostics.events=0;diagnostics.rejected={};}
@@ -114,6 +114,9 @@ export function pulseNewsEvents(packet: NewsPacket, now: number, official: Offic
       const subject='honor:'+new Date(at).getUTCFullYear()+':'+digest(item.url);
       if(teamIds.length || national)add(national?'newsNational':'newsTeam',subject,stage,teamIds,item.title,cite('Confirmed award announcement'),location,at);
     } else if (RECRUITING.test(headline) || portal) {
+      // Portal entries now require the same team + roster match as the tracker.
+      // Keep commitments and signings on the existing recruiting path.
+      if(portalManaged && portal && /^enters /i.test(portal[2]))continue;
       if (portal && teamIds.length === 1) add('newsRecruiting',person(portal[1],item),pulsePersonKey(portal[2]),teamIds,item.title,cite('Recruiting or portal report'),location,at);
     } else if (player && reportedAvailability && teamIds.length === 1) {
       const name = namedOfficial ? pulsePersonKey(namedOfficial.player) : person(player[1],item);

@@ -30,7 +30,7 @@ export default function PersonnelHub({portal=false}:{portal?:boolean}){
    const url=new URL(location.href);
    if(id)url.searchParams.set('team',id);else url.searchParams.delete('team');
    if(all)url.searchParams.set('view','national');else url.searchParams.delete('view');
-   url.searchParams.delete('player');
+   url.searchParams.delete('player');url.searchParams.delete('athlete');
    history.pushState(null,'',url);
    window.scrollTo({top:0,behavior:'instant'});
  }

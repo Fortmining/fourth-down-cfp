@@ -1,3 +1,4 @@
+import type {Change} from './portal-stream.ts';
 import type {FootballEvent} from './pulse-events.ts';
 import type {TeamTransfers} from './portal-national.ts';
 import type {TransferHistory} from './transfer-history-client.ts';
@@ -6,15 +7,16 @@ import {reviews, type Report, type Credit} from './portal-reports.ts';
 export type Lane = 'Incoming'|'Announced'|'Outgoing'|'Withdrawn';
 export type Row = {
   name:string; position:string; lane:Lane; status:string; detail:string; source:Credit;
-  date:string; report?:Report;
+  date:string; report?:Report; athlete?:string;
 };
 export type Edition = Pick<TeamTransfers,'year'|'observedAt'|'inLatest'> & {
   value:Pick<TeamTransfers,'incoming'|'outgoing'>;
 };
 export const keyOf=(s:string)=>s.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const cfbd={publisher:'CollegeFootballData',url:'https://collegefootballdata.com/'};
-export function seasons(team:string, edition:Edition|undefined, history:TransferHistory|null, events:readonly FootballEvent[]){
+export function seasons(team:string, edition:Edition|undefined, history:TransferHistory|null, events:readonly FootballEvent[],moves:readonly Change[]=[]){
   return [...new Set([
+    ...moves.filter(m=>m.team===team&&m.kind!=='disputed').map(m=>m.year),
     ...reviews.filter(r=>r.team===team).map(r=>r.year),
     ...(edition?[edition.year]:[]),
     ...(history?.team===team?history.cycles.map(c=>c.year):[]),
@@ -22,7 +24,7 @@ export function seasons(team:string, edition:Edition|undefined, history:Transfer
   ])].sort((a,b)=>b-a);
 }
 
-export function buildBoard(team:string,year:number,edition:Edition|undefined,history:TransferHistory|null,events:readonly FootballEvent[]){
+export function buildBoard(team:string,year:number,edition:Edition|undefined,history:TransferHistory|null,events:readonly FootballEvent[],moves:readonly Change[]=[]){
   const review=reviews.find(r=>r.team===team&&r.year===year);
   const summary=edition?.year===year?edition:undefined;
   const cycle=history?.team===team?history.cycles.find(c=>c.year===year):undefined;
@@ -59,7 +61,36 @@ export function buildBoard(team:string,year:number,edition:Edition|undefined,his
     if(!m.length)rows.push(row);
     else if(m.length===1&&m[0].lane===lane&&m[0].detail===row.detail.replace(/^At /,'To '))Object.assign(m[0],row);
   }
+  const updates=moves.filter(c=>c.year===year&&c.team===team);
+  const replaced=new Set<string>();
+  const fresh:Row[]=[];
+  for(const move of updates){
+    const nameKey=keyOf(move.name);
+    const m=matching(move.name,'Outgoing');
+    if(m.length>1)continue;
+    if(m.length===1)m[0].athlete=move.playerId;
+    const day=new Date(move.at).toISOString().slice(0,10);
+    if(move.kind==='disputed'){
+      if(!review||day>=review.asOf)replaced.add(nameKey);
+      continue;
+    }
+    const withdrawal=move.kind==='withdrawn';
+    const planned=move.kind==='intent';
+    const reviewed=review?.reports.find(r=>keyOf(r.name)===nameKey);
+    if(planned&&reviewed)continue;
+    const row:Row={name:move.name,position:move.position,athlete:move.playerId,
+      lane:withdrawal?'Withdrawn':planned?'Announced':'Outgoing',date:day,
+      status:withdrawal?'Withdrawn':planned?'Announced':'Reported entry',
+      detail:withdrawal?'Withdrawal reported':planned?'Plans to enter the portal':'Destination pending',
+      source:move.source};
+    if(!m.length)fresh.push(row);
+    else if(withdrawal&&m[0].lane!=='Withdrawn'&&m[0].status!=='Confirmed arrival'&&
+      (!m[0].date||day>=m[0].date))Object.assign(m[0],row);
+    replaced.add(nameKey);
+  }
+  rows.unshift(...fresh);
   for(const report of review?.reports??[]){
+    if(replaced.has(keyOf(report.name)))continue;
     if(matching(report.name,'Outgoing').length)continue;
     rows.push({name:report.name,position:report.position,lane:'Announced',status:'Announced',
       detail:report.yearInSchool+' · '+report.height+' · '+report.pounds+' lb',report,source:report.source,date:''});

@@ -19,6 +19,11 @@ export default function AlertSettings({teams}:Props) {
  const [search,setSearch]=useState('');const [status,setStatus]=useState('');
  const [inspectionStatus,setInspectionStatus]=useState('');
  const [saved,setSaved]=useState(false);
+ useEffect(()=>{
+  if(location.hash!=='#portal-alerts')return;
+  const details=document.getElementById('portal-alerts');
+  if(details instanceof HTMLDetailsElement){details.open=true;details.scrollIntoView({block:'start'});}
+ },[]);
  useEffect(()=>{if(!saved)return;const timer=setTimeout(()=>setSaved(false),5000);return()=>clearTimeout(timer);},[saved]);
  const [busy,setBusy]=useState(false);const [ready,setReady]=useState(false);
  const [storageOk,setStorageOk]=useState(true);const [supported,setSupported]=useState(false);
@@ -127,8 +132,9 @@ export default function AlertSettings({teams}:Props) {
    {!supported&&<p>This browser does not expose Web Push here. Use an up-to-date supported browser on HTTPS; private browsing or managed policies may restrict notifications.</p>}
    <details><summary>Browser &amp; background delivery help</summary><p>No installation required. Choose alerts below; Enable Desktop Notifications saves those choices for this browser. Each device and browser has its own subscription and preferences; enabling or disabling this browser does not change your iPhone.</p><p>Chrome, Edge and Firefox support standard Web Push where enabled. Safari requires compatible macOS and Safari versions (Safari 16.1+ on macOS Ventura or later). Browser capability checks determine availability.</p><p>Closing this tab can still allow delivery. Fully quitting the browser, sleeping the computer, private browsing, enterprise policies, Focus / Do Not Disturb, battery settings and OS notification permissions may delay or block it. Firefox normally needs to remain running. Check macOS System Settings → Notifications or Windows Settings → System → Notifications as well as this browser’s site permissions.</p><p>A successful test submission means the push provider accepted it, not that the computer displayed it. Use Inspect this device below for worker and display acknowledgments; only you can confirm seeing the OS notification.</p></details>
   </section>}
-  <details className="notificationSection"><summary>Pulse news<span className="settingDisclosure" aria-hidden="true"/></summary>
+  <details className="notificationSection" id="portal-alerts"><summary>Pulse news<span className="settingDisclosure" aria-hidden="true"/></summary>
    <fieldset disabled={!ready||busy}><legend>Pulse news alerts</legend>
+    <p>Choose Recruiting and transfer portal for new reports about your favorite or followed teams. Alerts include reported plans, entries and withdrawals. Save your changes on this device.</p>
     <div className="alertTypeChoices">{pulseNewsTypes.map(type=>{
      const key=pulseNewsSetting(type);
      return <label key={type}><input type="checkbox" checked={(preferences.pulseNews??pulseNewsDefaults)[key]} onChange={e=>change({...preferences,pulseNews:{...(preferences.pulseNews??pulseNewsDefaults),[key]:e.target.checked}})}/>{pulseNewsLabels[type]}</label>;

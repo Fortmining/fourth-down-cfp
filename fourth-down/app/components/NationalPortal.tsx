@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useMemo,useState} from 'react';
 import useFanPreferences from './useFanPreferences';
+import usePortalUpdates from './usePortalUpdates';
 import {reviews} from '../lib/portal-reports';
 import {keyOf} from '../lib/portal-board';
 import PositionMoves from './PositionMoves';
@@ -12,6 +13,7 @@ const names=new Map(pulseTeams.map(t=>[t.id,t.name]));
 const day=(value:string)=>value?value.slice(0,10):'Date unavailable';
 
 export default function NationalPortal({onTeam}:{onTeam:(id:string)=>void}){
+  const updates=usePortalUpdates();
   const [data,setData]=useState<Data|null>(null),[state,setState]=useState<'loading'|'ready'|'error'>('loading'),[attempt,setAttempt]=useState(0);
   const [filters,setFilters]=useState<TransferFilters>({query:'',position:'',destination:''});
   const {preferences,ready}=useFanPreferences();
@@ -25,7 +27,7 @@ export default function NationalPortal({onTeam}:{onTeam:(id:string)=>void}){
       .catch(()=>{if(!controller.signal.aborted)setState('error');});
     return ()=>controller.abort();
   },[attempt]);
-  const positions=useMemo(()=>[...new Set((data?.records??[]).map(r=>r.position||'Unlisted'))].sort(),[data]);
+  const positions=useMemo(()=>[...new Set([...(data?.records??[]),...updates.moves,...reviews.flatMap(r=>r.reports)].map(r=>r.position||'Unlisted'))].sort(),[data,updates.moves]);
   const year=cycle||data?.cycles[0]||0;
   const matches=useMemo(()=>filterTransfers((data?.records??[]).filter(r=>r.year===year),filters,
     conference?new Set(pulseTeams.filter(t=>t.conference===conference).map(t=>t.id)):undefined),[data,filters,conference,year]);
@@ -36,20 +38,27 @@ export default function NationalPortal({onTeam}:{onTeam:(id:string)=>void}){
     history.replaceState(history.state,'',url);
     if(name)scrollTo(0,0);
   }
-  const reports=reviews.flatMap(group=>{
-    if((cycle&&group.year!==cycle)||filters.destination==='listed'||(conference&&!pulseTeams.some(t=>t.id===group.team&&t.conference===conference)))return [];
-    return group.reports.filter(r=>{
-      if(filters.position&&r.position!==filters.position)return false;
-      if(data?.records.some(move=>move.year===group.year&&move.originId===group.team&&keyOf(move.name)===keyOf(r.name)))return false;
-      return filters.query.toLowerCase().trim().split(/\s+/).every(term=>[r.name,r.position,names.get(group.team)].join(' ').toLowerCase().includes(term));
-    }).map(r=>({...r,team:group.team,year:group.year}));
+  const identity=(team:string,year:number,name:string)=>[team,year,keyOf(name)].join(':');
+  const providerNames=new Set((data?.records??[]).map(r=>identity(r.originId||'',r.year,r.name)));
+  const latest=new Map(updates.moves.map(r=>[identity(r.team,r.year,r.name),r]));
+  const baseline=reviews.flatMap(group=>group.reports.filter(r=>{
+    const move=latest.get(identity(group.team,group.year,r.name));
+    return !move||(move.kind==='disputed'&&new Date(move.at).toISOString().slice(0,10)<group.asOf);
+  }).map(r=>({...r,team:group.team,year:group.year,kind:'intent' as const})));
+  const reports=[...updates.moves,...baseline].filter(r=>{
+    if(r.kind==='disputed'||(cycle&&r.year!==cycle)||filters.destination==='listed')return false;
+    if(conference&&!pulseTeams.some(t=>t.id===r.team&&t.conference===conference))return false;
+    if(filters.position&&(r.position||'Unlisted')!==filters.position)return false;
+    if(providerNames.has(identity(r.team,r.year,r.name)))return false;
+    return filters.query.toLowerCase().trim().split(/\s+/).every(term=>[r.name,r.position,names.get(r.team)].join(' ').toLowerCase().includes(term));
   });
-  const announced=reports.length>0&&<details className="fdMatches" open={!!filters.query.trim()}>
-    <summary>Reported plans · {reports.length}</summary>
-    {reports.map(r=><button type="button" key={[r.team,r.year,r.name].join(':')} onClick={()=>onTeam(r.team)}>
-      <b>{r.name} · {r.position}</b> <span>{r.year} · {names.get(r.team)} →</span>
+  const announced=<><p className="personnelPreviewNote">{updates.label} · <a href="/settings#portal-alerts">Portal alerts →</a></p>
+    {reports.length>0&&<details className="fdMatches" open={!!filters.query.trim()}>
+    <summary>{reports.every(r=>r.kind==='intent')?'Reported plans':'Portal reports'} · {reports.length}</summary>
+    {reports.map(r=><button type="button" key={[r.team,r.year,r.name,'playerId' in r?r.playerId:''].join(':')} onClick={()=>onTeam(r.team)}>
+      <b>{r.name} · {r.position}</b> <span>{r.kind==='intent'?'Announced':r.kind==='withdrawn'?'Withdrawn':'Reported entry'} · {r.year} · {names.get(r.team)} →</span>
     </button>)}
-  </details>;
+  </details>}</>;
   if(state==='loading')return <section className="newsEmpty scoutingPanel" aria-label="National transfer records"><p role="status">Loading national transfer records…</p>{announced}</section>;
   if(state==='error'||!data)return <section className="newsEmpty scoutingPanel" aria-label="National transfer records"><p role="status">National transfer records are unavailable right now. Choose a program to try its team records.</p><button type="button" className="portalAction" onClick={()=>setAttempt(a=>a+1)}>Try again</button><label>Search announcements<input type="search" value={filters.query} onChange={e=>set({query:e.target.value})}/></label>{announced}</section>;
   const c=data.coverage;

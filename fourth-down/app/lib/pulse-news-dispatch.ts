@@ -1,5 +1,6 @@
 import type {AlertEvent,AlertFeed} from './alerts';
 import {readHttpTeam} from './cfbd-http-reader';
+import {refreshPortal} from './portal-stream-service';
 import {newsPacket} from './news-pulse-service';
 import {pulseNewsEvents,pulsePersonKey,type PulseClassification} from './pulse-news-alerts';
 import {hasSecAvailability,readSecAvailability,type OfficialAvailability} from './sec-availability';
@@ -8,7 +9,7 @@ import {redis} from './push-store';
 const KEY = 'fd:pulse-news:v1:';
 // A changed classifier must run once after rollout even if the previous build
 // still owns its refresh timer. The events and delivery identities stay shared.
-const CHECK_KEY = KEY+'check:awards-v1';
+const CHECK_KEY = KEY+'check:portal-v1';
 type SecSnapshot = {rows: OfficialAvailability[]; previous: OfficialAvailability[]; leaders: string[]};
 
 export async function loadPulseNewsAlerts(feed: AlertFeed, now: number): Promise<AlertEvent[]> {
@@ -36,13 +37,19 @@ async function refreshPulseNews(feed: AlertFeed, now: number) {
   const officialPromise = hasSecGame ? loadSecSnapshot(feed.season,now) : Promise.resolve(null);
   const [packet, official] = await Promise.all([packetPromise,officialPromise]);
   const classification:PulseClassification={input:0,rejected:{},events:0};
-  const events = pulseNewsEvents(packet,now,official?.rows,new Set(official?.leaders),official?.previous,classification);
+  const portal=await refreshPortal(packet,Math.max(now,Date.now())).catch(()=>{
+    console.error('Portal refresh failed');
+    return null;
+  });
+  const events = pulseNewsEvents(packet,now,official?.rows,new Set(official?.leaders),official?.previous,classification,true);
+  if(portal)events.push(...portal.events);
+  classification.events=events.length;
   await redis('SET',KEY+'events',JSON.stringify(events),'EX',7200);
   const old=JSON.parse(await redis('GET',KEY+'health')||'null');
   const sources=(packet.freshness||[]).filter(source=>source.sourceId);
   const successful=sources.filter(source=>source.status==='checked'&&source.lastSuccessAt&&now-Date.parse(source.lastSuccessAt)<2*3600_000);
   const status=successful.length?(sources.some(source=>source.status==='unavailable')?'partial':'ok'):'source-unavailable';
-  await redis('SET',KEY+'health',JSON.stringify({at:new Date(now).toISOString(),lastSuccessAt:successful.length?new Date(now).toISOString():old?.lastSuccessAt??null,status,mode:packet.mode,sources,...classification}),'EX',7*86400);
+  await redis('SET',KEY+'health',JSON.stringify({at:new Date(now).toISOString(),lastSuccessAt:successful.length?new Date(now).toISOString():old?.lastSuccessAt??null,status,mode:packet.mode,sources,portal:portal?.health??null,...classification}),'EX',7*86400);
   if(status==='source-unavailable')console.error('Pulse news source unavailable');
   return events;
 }
