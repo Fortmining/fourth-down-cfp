@@ -18,11 +18,12 @@ export default function PortalBoard({team,edition,stale,loading}:{team:string;ed
   const [target,setTarget]=useState('');
   useEffect(()=>{setTarget(new URLSearchParams(location.search).get('athlete')||'');},[team]);
   const focus=reports.moves.find(m=>m.team===team&&m.playerId===target);
+  const focusId=focus?.playerId;
   useEffect(()=>{
-    if(!focus)return;
-    const card=document.getElementById('athlete-'+focus.playerId);
+    if(!focusId)return;
+    const card=document.getElementById('athlete-'+focusId);
     if(card instanceof HTMLDetailsElement){card.open=true;card.scrollIntoView({block:'center'});}
-  },[focus?.playerId]);
+  },[focusId]);
   const [events,setEvents]=useState<readonly FootballEvent[]>(officialFootballEvents);
   const [lists,setLists]=useState<TransferHistory|null>(null);
   const [pending,setPending]=useState(true);
