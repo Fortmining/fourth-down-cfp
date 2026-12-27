@@ -2,15 +2,15 @@
 
 .moreNavSheet .moreDestination{display:contents}
 .moreNavSheet .moreGroup{grid-column:1/-1;margin:12px 0 0;padding-top:14px;border-top:1px solid var(--border);font-size:16px}
-.shell.fanApp .siteHeader .mobileQuickLinks{display:none}
+.shell.fanApp .siteHeader:not(.fdHeader) .mobileQuickLinks{display:none}
 @media(min-width:651px) and (max-width:1150px){
-  .shell.fanApp .siteHeader{flex-wrap:wrap;gap:5px}
-  .shell.fanApp .siteHeader .desktopTrackerNav{display:flex;flex:1 0 100%;justify-content:space-between;gap:0;flex-wrap:wrap;width:100%}
-  .shell.fanApp .siteHeader .desktopTrackerNav a{font-size:12px;padding-inline:5px}
+  .shell.fanApp .siteHeader:not(.fdHeader){flex-wrap:wrap;gap:5px}
+  .shell.fanApp .siteHeader:not(.fdHeader) .desktopTrackerNav{display:flex;flex:1 0 100%;justify-content:space-between;gap:0;flex-wrap:wrap;width:100%}
+  .shell.fanApp .siteHeader:not(.fdHeader) .desktopTrackerNav a{font-size:12px;padding-inline:5px}
 }
 @media(max-width:650px){
-  .shell.fanApp .siteHeader{display:flex;flex-wrap:wrap;gap:4px;min-height:0;padding:10px 0 0}
-  .shell.fanApp .siteHeader .mobileQuickLinks{display:flex;align-items:stretch;flex:1 0 100%;margin:0;justify-content:space-between;gap:4px;height:auto;border:0;min-height:44px}
-  .shell.fanApp .siteHeader .mobileQuickLinks a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;font-size:clamp(11px,3.4vw,14px);font-weight:700;color:var(--muted);padding:0 3px;border-bottom:3px solid transparent}
-  .shell.fanApp .siteHeader .mobileQuickLinks a[aria-current]{color:var(--ink);border-bottom-color:var(--accent)}
+  .shell.fanApp .siteHeader:not(.fdHeader){display:flex;flex-wrap:wrap;gap:4px;min-height:0;padding:10px 0 0}
+  .shell.fanApp .siteHeader:not(.fdHeader) .mobileQuickLinks{display:flex;align-items:stretch;flex:1 0 100%;margin:0;justify-content:space-between;gap:4px;height:auto;border:0;min-height:44px}
+  .shell.fanApp .siteHeader:not(.fdHeader) .mobileQuickLinks a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;font-size:clamp(11px,3.4vw,14px);font-weight:700;color:var(--muted);padding:0 3px;border-bottom:3px solid transparent}
+  .shell.fanApp .siteHeader:not(.fdHeader) .mobileQuickLinks a[aria-current]{color:var(--ink);border-bottom-color:var(--accent)}
 }
