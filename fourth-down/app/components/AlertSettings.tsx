@@ -19,6 +19,11 @@ export default function AlertSettings({teams}:Props) {
  const [search,setSearch]=useState('');const [status,setStatus]=useState('');
  const [inspectionStatus,setInspectionStatus]=useState('');
  const [saved,setSaved]=useState(false);
+ useEffect(()=>{
+  if(location.hash!=='#portal-alerts')return;
+  const details=document.getElementById('portal-alerts');
+  if(details instanceof HTMLDetailsElement){details.open=true;details.scrollIntoView({block:'start'});}
+ },[]);
  useEffect(()=>{if(!saved)return;const timer=setTimeout(()=>setSaved(false),5000);return()=>clearTimeout(timer);},[saved]);
  const [busy,setBusy]=useState(false);const [ready,setReady]=useState(false);
  const [storageOk,setStorageOk]=useState(true);const [supported,setSupported]=useState(false);
@@ -77,9 +82,9 @@ export default function AlertSettings({teams}:Props) {
  }
  async function enableDesktop(){if(!hasAlerts(preferences)){setStatus('Choose the alerts you want below, then enable desktop notifications. Favorites and follows are saved separately for each browser.');return;}await save();}
  async function inspectDevice(){if(working.current)return;working.current=true;setBusy(true);setInspectionStatus('Reading this device and saving its report…');try{setInspectionStatus(await inspectThisDevice());}catch(e){setInspectionStatus(e instanceof Error?e.message:'Device inspection failed.');}finally{working.current=false;setBusy(false);}}
- async function testDelivery(mode?:'background'|'pulse') {
+ async function testDelivery(mode?:'background'|'pulse'|'portal'|'portal-status') {
   if(!control||working.current)return;working.current=true;setBusy(true);
-  try{await writeWorker(normalizePreferences(read(PREFS,null)));const r=await fetch('/api/alerts/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...control,mode})});const result=await r.json();setStatus(result.message||result.error||'Test could not be confirmed.');}
+  try{if(mode!=='portal-status')await writeWorker(normalizePreferences(read(PREFS,null)),mode==='portal');const r=await fetch('/api/alerts/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...control,mode})});const result=await r.json();setStatus(result.message||result.error||'Test could not be confirmed.');}
   catch{setStatus('Test delivery could not be confirmed.');}finally{working.current=false;setBusy(false);}
  }
  async function renewDevice(){
@@ -97,7 +102,7 @@ export default function AlertSettings({teams}:Props) {
  async function unsubscribe() {
   if(working.current)return;working.current=true;setBusy(true);setStatus('');
   try{
-   const off={...preferences,pulseNews:{teamNews:false,playerAvailability:false,rosterRecruiting:false,nationalNews:false},pulse:preferences.pulse?{...preferences.pulse,enabled:false}:undefined,following:{...preferences.following!,enabled:false},myTeams:{...preferences.myTeams,enabled:false},breaking:{...preferences.breaking,enabled:false}};
+   const off={...preferences,pulseNews:{teamNews:false,playerAvailability:false,rosterRecruiting:false,transferPortal:false,nationalNews:false},pulse:preferences.pulse?{...preferences.pulse,enabled:false}:undefined,following:{...preferences.following!,enabled:false},myTeams:{...preferences.myTeams,enabled:false},breaking:{...preferences.breaking,enabled:false}};
    change(off);
    if('serviceWorker' in navigator)await writeWorker(off);
    if(control){
@@ -127,12 +132,21 @@ export default function AlertSettings({teams}:Props) {
    {!supported&&<p>This browser does not expose Web Push here. Use an up-to-date supported browser on HTTPS; private browsing or managed policies may restrict notifications.</p>}
    <details><summary>Browser &amp; background delivery help</summary><p>No installation required. Choose alerts below; Enable Desktop Notifications saves those choices for this browser. Each device and browser has its own subscription and preferences; enabling or disabling this browser does not change your iPhone.</p><p>Chrome, Edge and Firefox support standard Web Push where enabled. Safari requires compatible macOS and Safari versions (Safari 16.1+ on macOS Ventura or later). Browser capability checks determine availability.</p><p>Closing this tab can still allow delivery. Fully quitting the browser, sleeping the computer, private browsing, enterprise policies, Focus / Do Not Disturb, battery settings and OS notification permissions may delay or block it. Firefox normally needs to remain running. Check macOS System Settings → Notifications or Windows Settings → System → Notifications as well as this browser’s site permissions.</p><p>A successful test submission means the push provider accepted it, not that the computer displayed it. Use Inspect this device below for worker and display acknowledgments; only you can confirm seeing the OS notification.</p></details>
   </section>}
-  <details className="notificationSection"><summary>Pulse news<span className="settingDisclosure" aria-hidden="true"/></summary>
+  <details className="notificationSection" id="portal-alerts"><summary>Pulse news<span className="settingDisclosure" aria-hidden="true"/></summary>
    <fieldset disabled={!ready||busy}><legend>Pulse news alerts</legend>
+    <p>Transfer portal tracker is in testing. Select a favorite, turn on the tracker, and save changes on this device. Automatic tracker alerts are off.</p>
     <div className="alertTypeChoices">{pulseNewsTypes.map(type=>{
      const key=pulseNewsSetting(type);
      return <label key={type}><input type="checkbox" checked={(preferences.pulseNews??pulseNewsDefaults)[key]} onChange={e=>change({...preferences,pulseNews:{...(preferences.pulseNews??pulseNewsDefaults),[key]:e.target.checked}})}/>{pulseNewsLabels[type]}</label>;
     })}</div>
+    {preferences.pulseNews?.transferPortal&&<>
+      <p>{!preferences.favorites.length?'Add a favorite team to test delivery.':dirty||!active?'Save changes before testing.':'Send a test for '+preferences.favorites[0].name+' to this device only.'}</p>
+      <div className="alertActions">
+        <button type="button" disabled={!active||dirty||!preferences.favorites.length||permission!=='granted'||browserSubscribed!==true} onClick={()=>testDelivery('portal')}>Send transfer test</button>
+        <button type="button" disabled={!active||dirty} onClick={()=>testDelivery('portal-status')}>Check test result</button>
+      </div>
+      {status&&<p role="status">{status}</p>}
+    </>}
    </fieldset>
   </details>
   <PulsePreferences value={preferences.pulse} disabled={!ready||busy} onChange={pulse=>change({...preferences,pulse})}/>

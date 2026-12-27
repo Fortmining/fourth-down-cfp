@@ -144,7 +144,7 @@ export async function GET(request:Request) {
      // runs the same news-capable selection code, without changing its preferences.
      const report=JSON.parse(await redis('GET',`fd:v06:device-report:${record.id}`)||'null');
      const audit=await redis('LRANGE',`fd:v06:audit:${record.id}`,0,199);
-     const builds=new Set(['game-push-diag-20261031','pulse-renewal-20261130','push-storage-retry-20261201']);
+     const builds=new Set(['portal-ready-20261227','game-push-diag-20261031','pulse-renewal-20261130','push-storage-retry-20261201']);
      const proof=report?.subscriptionKeysMatch===true&&report?.workerEvidence?.settingsPresent===true&&builds.has(report?.workerEvidence?.workerBuild)||audit.some((raw:string)=>{const entry=JSON.parse(raw);return entry.kind==='browser-displayed'&&builds.has(entry.workerBuild);});
      if(proof)provenNewsWorkers.add(record.id.slice(0,12));
     }
@@ -270,9 +270,10 @@ async function deliverBackgroundTests() {
    if(!await redis('HDEL','fd:v05:background-tests',id))continue;
    if(job.expiresAt<now)continue;
    const sub=await loadSubscription(id);if(!sub||!hasAlerts(sub.preferences))continue;
+   if(job.event?.types?.includes('newsTransfer')&&!sub.portalWorkerReady)continue;
    if(job.event&&(!notificationEligibility(job.event,sub).types.length||!selectedEvent(job.event,sub.preferences)))continue;
    if(!await redis('SET',`fd:v05:sent:${id}:${job.eventId}`,'claimed','NX','EX',86400))continue;
-   await redis('SET',`fd:v05:receipt:${tokenHash(job.receipt)}`,JSON.stringify({id,kind:job.event?'pulse-test':'background',eventId:job.eventId}),'EX',300);
+   await redis('SET',`fd:v05:receipt:${tokenHash(job.receipt)}`,JSON.stringify({id,kind:job.event?.types?.includes('newsTransfer')?'portal-test':job.event?'pulse-test':'background',eventId:job.eventId}),'EX',300);
    try{
     const providerResponse=await webpush.sendNotification(sub.subscription,JSON.stringify(job.event?{...job.event,receipt:job.receipt}:{id:job.eventId,test:true,types:[],teamIds:[],title:'Fourth Down · Background test',body:'The scheduled check sent this test. This is not a game or breaking-news alert.',url:'/#alerts',receipt:job.receipt}),{TTL:300,urgency:'normal',timeout:5000});sent++;
     if(job.event){await appendDeliveryAudit(id,{kind:'provider-accepted',eventId:job.eventId,test:true,status:providerResponse?.statusCode??null});console.info('Pulse test provider accepted',JSON.stringify({deviceAlias:id.slice(0,12),eventId:job.eventId,status:providerResponse?.statusCode??null}));}

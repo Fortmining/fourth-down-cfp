@@ -25,8 +25,8 @@ export async function POST(request:Request) {
   if(action==='delete'){await appendDeliveryAudit(id,{kind:'unsubscribed',following:old?.preferences.following});await redis('HDEL',SUBS,id);return reply({ok:true});}
   if(action==='worker-ready'&&old){
    if(data.pulseNewsVersion!==1)return reply({error:'Unsupported news worker'},400);
-   if(old.pulseNewsReady)return reply({ok:true});
-   const record={...old,pulseNewsReady:true};
+   if(old.pulseNewsReady&&(old.portalWorkerReady||data.portalVersion!==1))return reply({ok:true});
+   const record={...old,pulseNewsReady:true,...(data.portalVersion===1?{portalWorkerReady:true}:{})};
    const changed=await redis('EVAL',"if redis.call('hget',KEYS[1],ARGV[1]) == ARGV[2] then redis.call('hset',KEYS[1],ARGV[1],ARGV[3]); return 1 else return 0 end",1,SUBS,id,JSON.stringify(old),JSON.stringify(record));
    return changed?reply({ok:true}):reply({error:'Device changed; retry worker confirmation'},409);
   }
@@ -65,7 +65,7 @@ return 1`,1,SUBS,id,newId,JSON.stringify(old),JSON.stringify(record));
    const count=await redis('INCR',rateKey);if(count===1)await redis('EXPIRE',rateKey,3600);
    if(count>10)return reply({error:'Please try again later.'},429);
   }
-  const record={...(old?.deliveryId?{deliveryId:old.deliveryId}:{}),...(old?.pulseNewsReady?{pulseNewsReady:true}:{}),id:newId,tokenHash:tokenHash(newToken),subscription:data.subscription,preferences,gameAccess:gameAccessTimes(old,preferences,now),kickoffAccess:kickoffAccessTimes(old,preferences,now),typeSince:activationTimes(old,preferences,now),updatedAt:now};
+  const record={...(old?.deliveryId?{deliveryId:old.deliveryId}:{}),...(old?.pulseNewsReady?{pulseNewsReady:true}:{}),...(old?.portalWorkerReady?{portalWorkerReady:true}:{}),id:newId,tokenHash:tokenHash(newToken),subscription:data.subscription,preferences,gameAccess:gameAccessTimes(old,preferences,now),kickoffAccess:kickoffAccessTimes(old,preferences,now),typeSince:activationTimes(old,preferences,now),updatedAt:now};
   const encoded=JSON.stringify(record);
   if(action==='create'){
    const created=await redis('HSETNX',SUBS,newId,encoded);if(!created)return reply({error:'Subscription already exists'},409);

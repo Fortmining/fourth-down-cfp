@@ -8,7 +8,7 @@ const poll=(id:Poll['id'],week:number):Poll=>({id,name:id,url:'https://apnews.co
 const feed=(status='pre',week=8,offset=0):AlertFeed=>({season:2026,updatedAt:new Date(now+offset).toISOString(),games:[game(status)],polls:[poll('ap',week),poll('coaches',week),{...poll('cfp',week),teams:[],status:'not_published',date:null}]});
 const old=()=>feed('pre',8,-60000);
 test('game alerts default off and Pulse news categories use their documented defaults',()=>{
- const p=defaultAlertPreferences();assert.equal(hasAlerts(p),true);assert.deepEqual(p.pulseNews,{teamNews:true,playerAvailability:true,rosterRecruiting:false,nationalNews:true});
+ const p=defaultAlertPreferences();assert.equal(hasAlerts(p),true);assert.deepEqual(p.pulseNews,{teamNews:true,playerAvailability:true,rosterRecruiting:false,transferPortal:false,nationalNews:true});
  assert.deepEqual(normalizePreferences({myTeams:{enabled:'true'},favorites:[{id:'script',name:'Bad'}]}),p);
 });
 test('favorite IDs deduplicate and normalize without retaining extra data',()=>{

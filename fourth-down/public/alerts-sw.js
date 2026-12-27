@@ -1,4 +1,4 @@
-const WORKER_BUILD='push-storage-retry-20261201';
+const WORKER_BUILD='portal-ready-20261227';
 // Push only: never intercept or cache scores, rankings, API requests, or pages.
 function openAlertsDb() {
  return new Promise((resolve,reject)=>{
@@ -10,13 +10,14 @@ function openAlertsDb() {
 function selected(message,p) {
  if(!p)return false;
  const news=p.pulseNews||{};
- if(message.test===true&&Object.entries({teamNews:true,playerAvailability:true,rosterRecruiting:false,nationalNews:true}).some(([key,value])=>news[key]??value))return true;
+ if(message.test===true&&Object.entries({teamNews:true,playerAvailability:true,rosterRecruiting:false,transferPortal:false,nationalNews:true}).some(([key,value])=>news[key]??value))return true;
  if(message.test===true)return !!(p.myTeams?.enabled||p.breaking?.enabled||p.following?.enabled||p.pulse?.enabled);
  const types=Array.isArray(message.types)?message.types:[];
  const newsTeam=message.teamIds?.some(id=>p.favorites?.some(t=>t.id===id)||p.following?.items?.some(f=>f.kind==='team'&&f.id===id&&f.createdAt<=message.observedAt&&f.expiresAt>Date.now()));
  if((types.includes('newsNational')&&news.nationalNews!==false)||(newsTeam&&(
   (types.includes('newsTeam')&&news.teamNews!==false)||
   (types.includes('newsAvailability')&&news.playerAvailability!==false)||
+  (types.includes('newsTransfer')&&news.transferPortal===true)||
   (types.includes('newsRecruiting')&&news.rosterRecruiting===true))))return true;
  const gameId=/^game:([^:]+):/.exec(message.id)?.[1];
  const extras=['halftime','close','upsetWatch','confirmedUpset','scoring'];
@@ -46,15 +47,15 @@ self.addEventListener('message',event=>{
  if(event.data?.type==='alert-diagnostics'){
   event.waitUntil((async()=>{let db;try{
    db=await openAlertsDb();const p=await new Promise((resolve,reject)=>{const tx=db.transaction('settings','readonly'),get=tx.objectStore('settings').get('preferences');get.onsuccess=()=>resolve(get.result);get.onerror=reject;});
-   event.ports[0]?.postMessage({pulseNewsVersion:1,workerBuild:WORKER_BUILD,settingsPresent:!!p,pulseSelected:!!event.data.probe&&selected(event.data.probe,p)});
-  }catch{event.ports[0]?.postMessage({pulseNewsVersion:1,workerBuild:WORKER_BUILD,settingsPresent:false,pulseSelected:false});}finally{db?.close();}})());return;
+   event.ports[0]?.postMessage({portalVersion:1,pulseNewsVersion:1,workerBuild:WORKER_BUILD,settingsPresent:!!p,pulseSelected:!!event.data.probe&&selected(event.data.probe,p)});
+  }catch{event.ports[0]?.postMessage({portalVersion:1,pulseNewsVersion:1,workerBuild:WORKER_BUILD,settingsPresent:false,pulseSelected:false});}finally{db?.close();}})());return;
  }
  if(event.data?.type!=='alert-preferences')return;
  event.waitUntil((async()=>{
   try{
    const db=await openAlertsDb();
    await new Promise((resolve,reject)=>{const tx=db.transaction('settings','readwrite');tx.objectStore('settings').put(event.data.preferences,'preferences');tx.oncomplete=resolve;tx.onabort=reject;});
-   db.close();event.ports[0]?.postMessage({ok:true,pulseNewsVersion:1});
+   db.close();event.ports[0]?.postMessage({ok:true,portalVersion:1,pulseNewsVersion:1});
   }catch{event.ports[0]?.postMessage({ok:false});}
  })());
 });

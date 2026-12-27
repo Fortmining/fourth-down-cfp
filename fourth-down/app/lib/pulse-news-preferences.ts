@@ -2,6 +2,7 @@ export const pulseNewsDefaults = {
   teamNews: true,
   playerAvailability: true,
   rosterRecruiting: false,
+  transferPortal: false,
   nationalNews: true,
 };
 
@@ -10,6 +11,7 @@ const categories = {
   newsTeam: 'teamNews',
   newsAvailability: 'playerAvailability',
   newsRecruiting: 'rosterRecruiting',
+  newsTransfer: 'transferPortal',
   newsNational: 'nationalNews',
 } as const;
 export type PulseNewsType = keyof typeof categories;
@@ -36,7 +38,8 @@ export function normalizePulseNews(input?: Partial<PulseNewsPreferences>): Pulse
 export const pulseNewsLabels: Record<PulseNewsType, string> = {
   newsTeam: 'Followed-team breaking news',
   newsAvailability: 'Injuries and player availability',
-  newsRecruiting: 'Recruiting and transfer portal',
+  newsRecruiting: 'Recruiting and existing portal headlines',
+  newsTransfer: 'Transfer portal tracker',
   newsNational: 'National breaking news',
 };
 export const pulseNewsSetting = (type: PulseNewsType) => categories[type];
