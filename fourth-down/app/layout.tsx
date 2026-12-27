@@ -1,9 +1,11 @@
 import "./style.css";
 import "./premium.css";
 import "./sports.css";
+import "@fontsource/barlow-condensed/latin-700.css";
+import "./fourth-down.css";
 import { appleTouchIcon } from "./lib/apple-touch-icon";
 import type { Metadata, Viewport } from "next";
-export const viewport: Viewport = { themeColor: "#14243B", viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#090f1d", viewportFit: "cover" };
 export const metadata: Metadata = {
   metadataBase: new URL("https://fourth-down-cfp.vercel.app"),
   applicationName: "Fourth Down",

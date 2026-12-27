@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import {useEffect,useState} from 'react';
+import {Bell} from 'lucide-react';
 import AppFrame from './AppFrame';
 import TeamMark from './TeamMark';
 import PulseTeamObservations from './PulseTeamObservations';
@@ -30,7 +31,7 @@ export default function PersonnelHub({portal=false}:{portal?:boolean}){
    const url=new URL(location.href);
    if(id)url.searchParams.set('team',id);else url.searchParams.delete('team');
    if(all)url.searchParams.set('view','national');else url.searchParams.delete('view');
-   url.searchParams.delete('player');url.searchParams.delete('athlete');
+   url.searchParams.delete('portalPlayer');url.searchParams.delete('cycle');url.searchParams.delete('player');url.searchParams.delete('athlete');
    history.pushState(null,'',url);
    window.scrollTo({top:0,behavior:'instant'});
  }
@@ -39,13 +40,18 @@ export default function PersonnelHub({portal=false}:{portal?:boolean}){
  return <AppFrame compact title={portal?'Transfer Portal':'Recruiting'} eyebrow="FOURTH DOWN"
    description={portal?'Track announced departures, destinations and arrivals.':'Explore commitments and confirmed signings.'}>
    <div className={'fdHub'+(selected?' portalProgram':'')}>
+    <nav aria-label="Roster news" className="fdHubMenu">
+      <Link prefetch={false} href={'/transfers'+(team?'?team='+team:'')} aria-current={portal?'page':undefined}>Transfers</Link>
+      <Link prefetch={false} href={'/recruiting'+(team?'?team='+team:'')} aria-current={!portal?'page':undefined}>Recruiting</Link>
+      <Link prefetch={false} href="/settings#portal-alerts"><Bell size={15}/> Alerts</Link>
+    </nav>
     {selected?<div className="personnelContent">
       <header className="programHero">
         <TeamMark name={selected.name} logo={'https://a.espncdn.com/i/teamlogos/ncaa/500/'+team+'.png'}/>
         <div><p className="eyebrow">{selected.conference}</p><h2>{selected.name}</h2>
          <nav className="programDestinations" aria-label={selected.name+' destinations'}>
           <Link href={'/team/'+team}>Team center ↗</Link>
-          <Link href={(portal?'/recruiting':'/transfers')+'?team='+team}>{portal?'Recruiting':'Transfer Portal'} →</Link>
+
          </nav>
         </div>
         <button type="button" onClick={()=>select('')}>← All programs</button>

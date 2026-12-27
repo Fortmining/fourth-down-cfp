@@ -1,6 +1,4 @@
 "use client";
-import {NEWS_PILOT_UI} from '../lib/news-pulse';
-import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import {type WatchGame} from './Following';
 import AppearanceControls from './AppearanceControls';
@@ -21,11 +19,16 @@ export default function MoreSettings({teams}:{resumesAvailable?:boolean;teams:{i
  },[]);
  async function install(){const event=prompt.current;if(!event)return;prompt.current=null;setCanInstall(false);try{await event.prompt();const choice=await event.userChoice;setInstallStatus(choice.outcome==='accepted'?'Installation requested. Follow your browser’s confirmation.':'Installation canceled. You can still use the website.');}catch{setInstallStatus('Use your browser’s menu and the instructions below to install.');}}
  return <section id="more" className="moreSettings" aria-labelledby="more-heading">
-  <div className="intro"><div><div className="eyebrow">FOURTH DOWN · YOUR SETTINGS</div><h2 id="more-heading">Your settings</h2></div><span className="badge">MADE FOR GAME DAY</span></div>
-  <nav className="settingsJumpLinks" aria-label="Settings sections"><a href="#alerts">Notifications</a><a href="#notification-history">History</a><a href="#install">Install</a></nav>
-  {NEWS_PILOT_UI&&<p><Link prefetch={false} href="/settings/pulse">Pulse feed preferences · draft only →</Link></p>}<AppearanceControls/><AlertSettings teams={teams}/><NotificationInbox/>
+  <h2 className="srOnly" id="more-heading">Your settings</h2>
+  <nav className="settingsJumpLinks" aria-label="Settings sections">
+    <a href="#alerts">Notifications</a><a href="#notification-history">History</a>
+    <a href="#appearance">Display</a><a href="#install">Install</a>
+  </nav>
+  <AlertSettings teams={teams}/>
+  <NotificationInbox/>
+  <div id="appearance"><AppearanceControls/></div>
   <section id="install" className="installGuide" aria-labelledby="install-heading">
-   <div className="intro"><div><div className="eyebrow">TAKE THE PLAYOFF PICTURE WITH YOU</div><h2 id="install-heading">Get the App</h2></div><span className="badge">FREE · NO APP STORE REQUIRED</span></div>
+   <div className="intro"><div><h2 id="install-heading">Get the App</h2></div></div>
    <p className="context">Add Fourth Down to your Home Screen or desktop. It is the same live tracker, with your settings saved in the browser or installed app you use. Scores and rankings need an internet connection.</p>
    <div className="installStatus" role="status"><b>{standalone?'Installed app mode':'Installation status'}</b><p>{installStatus}</p>{canInstall&&!standalone&&<button onClick={install}>Install Fourth Down</button>}</div>
    <div className="installPlatforms">

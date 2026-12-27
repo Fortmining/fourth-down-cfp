@@ -2,6 +2,7 @@
 import {useState,type CSSProperties} from 'react';
 import Link from 'next/link';
 import {Search} from 'lucide-react';
+import useFanPreferences from './useFanPreferences';
 import TeamMark from './TeamMark';
 import {filterPrograms,leagues,teamsByLeague} from '../lib/program-directory';
 import '@fontsource/barlow-condensed/latin-700.css';
@@ -9,8 +10,14 @@ import './program-grid.css';
 
 export default function ProgramGrid({onSelect}:{onSelect?:(id:string)=>void}){
  const [query,setQuery]=useState(''),[league,setLeague]=useState('');
+ const {preferences}=useFanPreferences();
+ const saved=preferences.favorites.filter(f=>teamsByLeague.some(t=>t.id===f.id));
  const teams=filterPrograms(query,league);
  return <div className="fdPrograms">
+   {saved.length>0&&<nav className="fdSavedTeams" aria-label="Favorites">{saved.map(t=><a key={t.id} href={onSelect?'?team='+t.id:'/team/'+t.id}
+     onClick={e=>{if(onSelect&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onSelect(t.id);}}}>
+     <TeamMark name={t.name} logo={'https://a.espncdn.com/i/teamlogos/ncaa/500/'+t.id+'.png'}/>{t.name}
+   </a>)}</nav>}
    <div className="fdPickerTitle"><h2>Pick your team</h2><span role="status">{teams.length} programs</span></div>
    <div className="fdFind">
     <label><Search size={17} aria-hidden="true"/><input type="search" aria-label={onSelect?'Search programs':'Search teams'} placeholder={'Search '+teamsByLeague.length+' teams'} value={query} onChange={e=>setQuery(e.target.value)}/></label>

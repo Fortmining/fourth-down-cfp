@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useState} from 'react';
 import Link from 'next/link';
 import PlayerArtwork from './PlayerArtwork';
 import PlayerRosterPanel from './PlayerRosterPanel';
@@ -14,20 +14,8 @@ import {pulseTeams} from '../lib/pulse-teams';
 import PositionMoves from './PositionMoves';
 import {transferStatus} from '../lib/portal-national';
 
-type Edition<T>={source:string;observedAt:number;year:number;inLatest:boolean;value:T};
-type Prospect={id:string;name:string;position:string;stars:number|null;rank:number|null};
-type Transfer={name:string;origin:string;destination:string;position:string;date:string};
-type Group={count:number;examples:Transfer[];positions?:Record<string,number>};
-type Data={
- roster?:Edition<{listed:number;positions:Record<string,number>}>;
- recruits?:Edition<{reported:number;prospects:Prospect[]}>;
- classRank?:Edition<{rank?:number}>;
- transfers?:Edition<{incoming:Group;outgoing:Group}>;
- analytics?:Edition<Record<string,number>>;
- teamStats?:Edition<Record<string,number>>;
- playerStats?:Edition<{leaders:{id:string;name:string;category:string;yards:number}[]}>;
-
-};
+import {useTeamObservation,type Data,type Edition} from './useTeamObservation';
+export {useTeamObservation};
 function Credit({row}:{row:Edition<unknown>}) {
  return <small>{row.year} · <a href={row.source.includes('cfbfastR')?'https://github.com/sportsdataverse/cfbfastR-data/tree/d48ef3c6a28c003e00c79d3fab4b998eb7869638/rosters':'https://collegefootballdata.com/'}>{row.source}</a> · Observed {new Date(row.observedAt*1000).toLocaleDateString()}
   {!row.inLatest&&' · Last known record; absent from latest dataset'}</small>;
@@ -84,20 +72,6 @@ export default function PulseTeamObservations({desk,team,setTeam,audience,hideTe
   <PortalBoard key={selected} team={selected} edition={data?.transfers} stale={primary?.stale} loading={!primary}/>
   <details key={'source-'+selected} className="fdProvider"><summary>Provider totals, search &amp; history</summary>{panel}</details>
  </>;
-}
-
-export function useTeamObservation(id:string){
- const [packet,setPacket]=useState<{id:string;data:Data|null;stale?:boolean;refreshAt?:string}|null>(null);
- useEffect(()=>{
-   if(!id)return;
-   const controller=new AbortController();
-   fetch('/api/news-pulse/intelligence/'+encodeURIComponent(id),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])})
-    .then(async response=>{if(!response.ok)throw Error();return response.json();})
-    .then(result=>{if(!controller.signal.aborted)setPacket({id,data:result?.view?.datasets||null,stale:result?.stale===true,refreshAt:result?.lastSuccessfulRefresh});})
-    .catch(()=>{if(!controller.signal.aborted)setPacket({id,data:null});});
-   return ()=>controller.abort();
- },[id]);
- return id&&packet?.id===id?packet:null;
 }
 
 const positionSummary=(positions:Record<string,number>)=>Object.entries(positions).sort((a,b)=>b[1]-a[1]).map(([p,n])=>p+' '+n).join(' · ');

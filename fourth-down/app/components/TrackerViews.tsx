@@ -3,7 +3,7 @@ import Link from 'next/link';
 import PowerRankings from './PowerRankings';
 import {useEffect,useMemo,useState} from 'react';
 import {ArrowUpRight,ArrowDownRight} from 'lucide-react';
-import Following from './Following';import MoreSettings from './MoreSettings';
+import Following from './Following';import {pulseTeams} from '../lib/pulse-teams';import MoreSettings from './MoreSettings';
 import AppFrame from './AppFrame';import PlayoffNavigation from './PlayoffNavigation';import {useLiveFeed,useResumePacket} from './useTrackerData';import GamesExplorer from './GamesExplorer';import FavoriteTeams from './FavoriteTeams';
 import {displayRecord} from '../lib/playoff/record-view';import {movement,type Ranked} from '../lib/model';import {comparisonRows,type SourceId} from '../lib/rankings';
 function publicationDate(value: string, short = false) {
@@ -63,16 +63,16 @@ function Change({ t }: { t: Ranked }) {
   );
 }
 
-export default function TrackerViews({view}:{view:'games'|'rankings'|'following'|'settings'}){
- const {data,error,busy,refresh}=useLiveFeed();const [chosenSource,setChosenSource]=useState<SourceId|'power'|null>(null),[rankingView,setRankingView]=useState('list');
+export default function TrackerViews({view,privateOdds=false}:{privateOdds?:boolean;view:'games'|'rankings'|'following'|'settings'}){
+ const {data,error,busy,refresh}=useLiveFeed(view!=='settings');const [chosenSource,setChosenSource]=useState<SourceId|'power'|null>(null),[rankingView,setRankingView]=useState('list');
  useEffect(()=>{const requested=new URLSearchParams(location.search).get('ranking');if(requested==='ap'||requested==='coaches'||requested==='cfp'||requested==='power')setChosenSource(requested);},[]);
  const {packet}=useResumePacket(view==='games'||view==='following');
  const selectedPoll=data?.polls.find(p=>p.id===(chosenSource??data.defaultRankingSource));
  const comparisons=useMemo(()=>comparisonRows(data?.polls||[]),[data]);
  const recordFor=(t:{record:string;teamId?:string;id?:string})=>data?.currentRecords?displayRecord(t.teamId??t.id??'',data.currentRecords):t.record;
- const titles={games:'Every game. One place.',rankings:'Rankings. Every perspective.',following:'Your game day.',settings:'Make it yours.'};
- return <AppFrame title={titles[view]} eyebrow={view==='following'?'FOLLOWING':view.toUpperCase()} description={{games:'Live scores, kickoff times and the full scoreboard.',rankings:'AP, Coaches, CFP and independent Fourth Down Power Rankings.',following:'Your favorites and temporary Watchlist, together for game day.',settings:'Notifications, favorites and the way Fourth Down looks.'}[view]}>
-{view==='rankings'&&<PlayoffNavigation/>} <div className="pageFeedStatus"><span role="status">{busy?'Refreshing…':data?`Updated ${new Date(data.updatedAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}`:'Feed unavailable'}</span><button onClick={refresh} disabled={busy}>Refresh</button></div>{error&&<p className="teamWarning" role="status">{error} Last available data stays visible.</p>}
+ const titles={games:'Scoreboard',rankings:'Rankings',following:'Following',settings:'Settings'};
+ return <AppFrame title={titles[view]} eyebrow={view==='following'?'FOLLOWING':view.toUpperCase()} description={{games:'Live scores, kickoff times and the full scoreboard.',rankings:'AP, Coaches, CFP and independent Fourth Down Power Rankings.',following:'Your favorites and temporary Watchlist, together for game day.',settings:''}[view]}>
+{view==='rankings'&&<PlayoffNavigation/>} {view!=='settings'&&<><div className="pageFeedStatus"><span role="status">{busy?'Refreshing…':data?`Updated ${new Date(data.updatedAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}`:'Feed unavailable'}</span><button onClick={refresh} disabled={busy}>Refresh</button></div>{error&&<p className="teamWarning" role="status">{error} Last available data stays visible.</p>}</>}
  {view==='rankings'&&<>          <section
             className="publishedRankings"
             aria-labelledby="rankings-heading"
@@ -252,8 +252,8 @@ export default function TrackerViews({view}:{view:'games'|'rankings'|'following'
           </section>
           {data?.recordObservedAt&&<p className="context">Current records: latest available ESPN totals · observed {new Date(data.recordObservedAt).toLocaleString(undefined,{timeZoneName:"short"})}. Official ranks and poll movement retain their publication dates. {data.recordStatus}</p>}
 </>}
- {view==='games'&&<GamesExplorer feed={data} packet={packet} busy={busy}/>}
+ {view==='games'&&<GamesExplorer privateOdds={privateOdds} feed={data} packet={packet} busy={busy}/>}
  {view==='following'&&<><FavoriteTeams feed={data} packet={packet}/><Following games={data?.games||[]} currentRecords={data?.currentRecords}/><Link prefetch={false} className="routeLink" href="/settings#alerts">Notification preferences →</Link></>}
- {view==='settings'&&<MoreSettings games={data?.games||[]} resumesAvailable={process.env.NEXT_PUBLIC_FOURTH_DOWN_RESUMES==='true'} teams={[...new Map([...(data?.games.flatMap(g=>g.teams)||[]),...(data?.rankings.map(t=>({id:t.teamId,name:t.name}))||[])].map(t=>[t.id,{id:t.id,name:t.name}])).values()]}/>}
+ {view==='settings'&&<MoreSettings games={data?.games||[]} resumesAvailable={process.env.NEXT_PUBLIC_FOURTH_DOWN_RESUMES==='true'} teams={pulseTeams}/>}
  </AppFrame>;
 }
