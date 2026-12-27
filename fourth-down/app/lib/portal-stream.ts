@@ -1,7 +1,7 @@
 import {classify,cycleOf,rosterIndex,type RosterPlayer,type Claim} from './portal-discovery.ts';
 import {activeRssSources} from './pulse-source-registry.ts';
 import {newsUrl,type NewsPacket} from './news-pulse.ts';
-import {isPulseTeam,pulseTeamNames,school} from './pulse-teams.ts';
+import {isPulseTeam,pulseTeamNames,school,matchFbsPrograms} from './pulse-teams.ts';
 import {reviews,type Credit} from './portal-reports.ts';
 import type {AlertEvent} from './alerts.ts';
 
@@ -16,6 +16,9 @@ const playerKey=(c:Change)=>[c.year,c.team,c.playerId].join(':');
 const fold=(name:string)=>name.toLowerCase().replace(/[^a-z0-9]/g,'');
 const clean=(s:string)=>s.replace(/[’‘]/g,"'").replace(/&#(?:0*39|x27);|&apos;/gi,"'")
   .replace(/\b(Jr|Sr)\./gi,'$1').replace(/\s+/g,' ').trim();
+// Normalize wording only inside the matcher. The linked source remains intact.
+const claimText=(text:string)=>text
+  .replace(/\b(?:plans (?:a )?transfer portal (?:move|entry)|(?:is set to|to|will|plans to) hit (?:the )?(?:NCAA )?transfer portal|(?:has )?(?:announced|announces|declares) (?:his )?(?:plans|intentions?|intent) to enter (?:the )?(?:NCAA )?transfer portal)\b/gi,'plans to enter the transfer portal');
 const approved=()=>new Map(activeRssSources().filter(s=>s.scope==='college-football'&&s.competition!=='fcs').map(s=>[s.id,s]));
 const validSource=(c:Change,sources:ReturnType<typeof approved>)=>{
   const source=sources.get(c.sourceId);
@@ -56,14 +59,22 @@ export function reducePortal(old:Stream|null,packet:NewsPacket,roster:ReturnType
       item.contentEvidence?.resourceType!=='article'||!newsUrl(item.url,source)||newsUrl(item.contentEvidence.url,source)!==newsUrl(item.url,source))continue;
     const year=cycleOf(item.publishedAt!);
     if(year<roster.season||year>roster.season+1)continue;
-    const teams=[...new Set([...source.teamIds,...item.teamIds])];
-    if(teams.length!==1||!isPulseTeam(teams[0]))continue;
     const title=clean(item.title),teaser=clean(item.summary||'');
     if(!/\btransfer portal\b/i.test(title+' '+teaser)||/\b(?:if|might|may|could|expected to|rumou?r\w*|allegedly|considering|speculat\w*|prediction\w*|potential|possibly|hypothetical|watch list|hoax|fake)\b|\?/i.test(title))continue;
     if(/\b(?:would|expected to|considering|allegedly|prediction|possibly|potentially)\b/i.test(title+' '+teaser))continue;
-    const found=classify({title,teaser,teamIds:teams},roster.index);
+    const tags=[...new Set([...source.teamIds,...item.teamIds])];
+    const teams=tags.length?tags:matchFbsPrograms(teaser,[],true).teamIds;
+    if(teams.length>1||(teams.length===1&&!isPulseTeam(teams[0])))continue;
+    const found=classify({title:claimText(title),teaser:claimText(teaser),teamIds:teams},roster.index);
     for(const claim of found.claims){
-      if(claim.teamId!==teams[0])continue;
+      if(teams.length){
+        if(claim.teamId!==teams[0])continue;
+      }else{
+        // The general news tagger deliberately skips ambiguous initials such as
+        // USC. Require a globally unique roster match AND its exact school code.
+        const code=school(pulseTeamNames[claim.teamId]);
+        if(!/^[A-Z]{3,6}$/.test(code)||!title.split(/[^A-Za-z]+/).includes(code))continue;
+      }
       if(claim.kind==='intent'||claim.kind==='entered'){
         if(/\b(?:denies|denied|never|won't|isn't|will not|not entering|no plans|untrue|retract\w*)\b/i.test(title+' '+teaser))continue;
       }

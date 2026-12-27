@@ -127,3 +127,17 @@ test('Preview accepts only already public metadata and locally validated article
    assert.equal(publishedPortalPacket({...data,items:[{...item,...alt}]},now)!.packet.items.length,0);
  }
 });
+
+test('alternative intent wording needs roster and program evidence even when the general tagger abstains',()=>{
+ const roster=portalRoster([{teamId:'30',name:'Alex Example',espnId:'34'}],2026);
+ for(const verb of ['plans transfer portal move','will hit the transfer portal','announces his intentions to enter the NCAA transfer portal']){
+   const item=article('USC loses linebacker as Alex Example '+verb);
+   const parse=(i:NewsItem)=>reducePortal(null,packet(i),roster,now).changes;
+   assert.equal(parse(item)[0]?.kind,'intent');
+   assert.equal(parse({...item,teamIds:[],title:'Alex Example '+verb}).length,0);
+   assert.equal(parse({...item,teamIds:['2633']}).length,0);
+   assert.equal(parse({...item,teamIds:[],title:'Alex Example '+verb,summary:'USC Trojans football roster update'})[0]?.team,'30');
+   const ambiguous=portalRoster(['30','2579'].map(teamId=>({teamId,name:'Alex Example',espnId:teamId})),2026);
+   assert.equal(reducePortal(null,packet({...item,teamIds:[]}),ambiguous,now).changes.length,0);
+ }
+});
