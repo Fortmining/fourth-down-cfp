@@ -23,6 +23,24 @@ class Editions(unittest.TestCase):
         self.db.close()
         self.folder.cleanup()
 
+    def test_december_rollover_keeps_the_earlier_cycle(self):
+        from datetime import datetime, timezone
+        year=lambda *d: engine.portal_year(2026,datetime(*d,tzinfo=timezone.utc).timestamp())
+        self.assertEqual([year(2026,11,30),year(2026,12,1),year(2027,1,5)],[2026,2027,2027])
+        self.record('Georgia',100)  # 2026: tennessee and georgia
+        rows=[dict(firstName='New',lastName='Entry',origin='Georgia',destination=None,season=2027,
+                   transferDate='2026-12-20',eligibility='Withdrawn')]
+        engine.publish(self.db,'2027/player/portal','/player/portal',
+                       engine.project('/player/portal',rows,self.map,2027),200,'CollegeFootballData API')
+        engine.export_team_views(self.db,self.root/'views',2026,2027)
+        read=lambda name: json.loads((self.root/'views'/name).read_text())
+        self.assertEqual(read('61.json')['datasets']['transfers']['year'],2027)
+        self.assertEqual(read('2633.json')['datasets']['transfers']['year'],2026)
+        self.assertNotIn('withdrawn',(self.root/'views/61.json').read_text())
+        history=read('history-61.json')
+        self.assertEqual([c['year'] for c in history['cycles']],[2027,2026])
+        self.assertEqual([r.get('withdrawn') for r in history['records']],[True,None])
+
     def record(self, dest, when):
         rows=[dict(firstName='Test',lastName='Player',origin='Tennessee',destination=dest,
                    position='DB',season=2026,transferDate='2026-03-01')]

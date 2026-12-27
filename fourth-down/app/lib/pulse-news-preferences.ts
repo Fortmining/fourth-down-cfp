@@ -38,7 +38,7 @@ export function normalizePulseNews(input?: Partial<PulseNewsPreferences>): Pulse
 export const pulseNewsLabels: Record<PulseNewsType, string> = {
   newsTeam: 'Followed-team breaking news',
   newsAvailability: 'Injuries and player availability',
-  newsRecruiting: 'Recruiting and existing portal headlines',
+  newsRecruiting: 'Recruiting, commitments and signings',
   newsTransfer: 'Transfer portal tracker',
   newsNational: 'National breaking news',
 };

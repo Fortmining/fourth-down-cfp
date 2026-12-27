@@ -9,7 +9,10 @@ const roundNames=['First Round','Quarterfinals','Semifinals','Championship'];
 const positions:Record<string,[number,number]>={r1b:[0,80],r1a:[0,350],qf1:[100,25],qf2:[100,405],sf1:[200,215],f:[300,215],sf2:[400,215],qf3:[500,25],qf4:[500,405],r1d:[600,80],r1c:[600,350]};
 const edges=[['r1b','qf1'],['r1a','qf2'],['qf1','sf1'],['qf2','sf1'],['sf1','f'],['r1d','qf3'],['r1c','qf4'],['qf3','sf2'],['qf4','sf2'],['sf2','f']];
 export default function ConnectedBracket({teams,picks={},onPick,finals,provisional=false,custom=false}:{teams:BracketTeam[];picks?:BracketPicks;onPick?:(picks:BracketPicks)=>void;finals?:Record<string,Game>;provisional?:boolean;custom?:boolean}){
- const [inspect,setInspect]=useState<string|null>(null),[expanded,setExpanded]=useState(false),[round,setRound]=useState(0);
+ const [inspect,setInspect]=useState<string|null>(null),[expanded,setExpanded]=useState(false),[chosenRound,setRound]=useState<number|null>(null);
+ // Follow verified results until the fan explicitly browses a different round.
+ const round=chosenRound??(finals&&!onPick&&!provisional?
+    playoffGames.find(g=>!finals[g.id])?.round??3:0);
  const seeds=Array.from({length:12},(_,i)=>teams.find(t=>t.seed===i+1)?.id||'');
  const valid=cleanBracketPicks(seeds,picks),byId=new Map(teams.map(t=>[t.id,t]));
  const active=playoffGames.find(g=>g.id===inspect);

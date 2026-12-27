@@ -16,6 +16,9 @@ INSIGHT_PATH = re.compile(r'/v1/insights/(power|heisman)', re.ASCII)
 INSIGHT_LIMIT = 1024 * 1024
 PLAYER_PATH = re.compile(r'/v1/teams/0\?players=([0-9]{1,12}|index|coverage)', re.ASCII)
 TEAM_PATH = re.compile(r'/v1/teams/([0-9]{1,12})', re.ASCII)
+HISTORY_PATH = re.compile(r'/v1/teams/([0-9]{1,12})\?history=([1-9][0-9]{0,2})', re.ASCII)
+HISTORY_LIMIT = 4 * 1024 * 1024
+HISTORY_PAGE = 100
 SOURCES = frozenset(('CollegeFootballData API', 'CFBD via cfbfastR annual roster export'))
 WORD = lambda v: isinstance(v, str) and len(v) <= 160
 NUMBER = lambda v: type(v) in (int, float) and abs(v) <= 2**53-1 and math.isfinite(v)
@@ -78,6 +81,40 @@ def validate(body, team):
     return body
 
 
+HISTORY = shape(dict(
+    version=lambda v: type(v) is int and v == 1, team=WORD,
+    cycles=items(shape(dict(year=COUNT, revision=COUNT, observedAt=COUNT,
+        inLatest=lambda v: type(v) is bool, source=lambda v: isinstance(v, str) and v in SOURCES,
+        incoming=COUNT, outgoing=COUNT)), 6),
+    records=items(shape(dict(year=COUNT, direction=lambda v: v in ('incoming', 'outgoing'), name=WORD,
+        position=WORD, origin=WORD, destination=WORD, date=WORD, withdrawn=lambda v: v is True),
+        ('withdrawn',)), 24000)))
+
+
+def read_history(directory, team):
+    fd = os.open('history-' + team + '.json', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    with os.fdopen(fd, 'rb') as stream:
+        meta = os.fstat(stream.fileno())
+        if not stat.S_ISREG(meta.st_mode) or not 0 < meta.st_size <= HISTORY_LIMIT:
+            raise ValueError('History size or type')
+        body = stream.read(HISTORY_LIMIT + 1)
+    packet = json.loads(body.decode('utf-8'), object_pairs_hook=unique_object)
+    if len(body) > HISTORY_LIMIT or not HISTORY(packet) or packet['team'] != team:
+        raise ValueError('History schema')
+    return body
+
+
+def history_page(body, page):
+    packet = json.loads(body)
+    records = packet['records']
+    pages = max(1, -(-len(records) // HISTORY_PAGE))
+    if page > pages:
+        raise FileNotFoundError
+    packet.update(edition=hashlib.sha256(body).hexdigest(), page=page, pages=pages, total=len(records),
+                  records=records[(page - 1) * HISTORY_PAGE:page * HISTORY_PAGE])
+    return json.dumps(packet, separators=(',', ':')).encode()
+
+
 def registry(path):
     teams = json.loads(path.read_text())['teams']
     return frozenset(row['id'] for row in teams if row.get('division') == 'fbs'
@@ -120,6 +157,64 @@ def read_players(directory, key):
     p = json.loads(body, object_pairs_hook=unique_object)
     if p.get('season') != 2026 or not isinstance(p.get('capturedAt'), str):
         raise ValueError('Player schema')
+    return body
+
+
+def publication_seal(histories):
+    digest = hashlib.sha256()
+    for name, raw in sorted(histories.items()):
+        digest.update(name.encode('ascii') + b':' + hashlib.sha256(raw).digest())
+    return digest.hexdigest().encode('ascii')
+
+
+def portal_snapshot(directory, teams):
+    """Read only the newest single-cycle, single-observation CFBD cohort.
+    Empty programs are not asserted to have zero moves. Decline mixed generations
+    during publication and bounded/truncated team histories instead of alerting."""
+    fd = os.open('portal.seal', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    with os.fdopen(fd, 'rb') as seal:
+        if not stat.S_ISREG(os.fstat(seal.fileno()).st_mode):
+            raise ValueError('Invalid publication seal')
+        expected = seal.read(65)
+    histories = {}
+    selected = {}
+    latest = 0
+    size = 0
+    for team in sorted(teams):
+        try:
+            raw = read_history(directory, team)
+        except FileNotFoundError:
+            continue
+        histories['history-' + team] = raw
+        size += len(raw)
+        if size > 32 * 1024 * 1024:
+            raise ValueError('History aggregate too large')
+        packet = json.loads(raw)
+        cycle = max((c for c in packet['cycles'] if c['source'] == 'CollegeFootballData API'),
+                    key=lambda c: c['year'], default=None)
+        if cycle is None:
+            continue
+        year = cycle['year']
+        latest = max(latest, year)
+        if not cycle['inLatest']:
+            continue
+        records = [r for r in packet['records'] if r['year'] == year]
+        if any(sum(r['direction'] == d for r in records) != cycle[d] for d in ('incoming', 'outgoing')):
+            raise ValueError('Truncated portal snapshot')
+        selected[team] = (year, cycle['observedAt'], records)
+    if publication_seal(histories) != expected:
+        raise ValueError('Incomplete history publication')
+    stamps = {stamp for year, stamp, _ in selected.values() if year == latest}
+    if not stamps:
+        raise FileNotFoundError
+    if len(stamps) != 1:
+        raise ValueError('Publication in progress')
+    rows = [dict(r, team=team) for team, (year, _, records) in selected.items()
+            if year == latest for r in records]
+    body = json.dumps(dict(version=1, programs=len(teams), year=latest,
+                           observedAt=stamps.pop(), records=rows), separators=(',', ':')).encode()
+    if not rows or len(body) > HISTORY_LIMIT:
+        raise ValueError('Empty or oversized portal snapshot')
     return body
 
 
@@ -199,14 +294,16 @@ class Handler(BaseHTTPRequestHandler):
         match = TEAM_PATH.fullmatch(target)
         insight = INSIGHT_PATH.fullmatch(target)
         player = PLAYER_PATH.fullmatch(target)
-        if not match and not insight and not player:
+        history = HISTORY_PATH.fullmatch(target)
+        portal = target == '/v1/teams/0?portal=current'
+        if not match and not insight and not player and not history and not portal:
             self.reply(404)
             return
         credentials = self.headers.get_all('Authorization', [])
         if len(credentials) != 1 or not hmac.compare_digest(credentials[0].encode('latin1'), settings['auth']):
             self.reply(401, **{'WWW-Authenticate': 'Bearer'})
             return
-        team = match[1] if match else None
+        team = match[1] if match else history[1] if history else None
         if player and player[1] not in ('index', 'coverage') and player[1] not in settings['teams']:
             self.reply(404)
             return
@@ -214,7 +311,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(404)
             return
         try:
-            body = read_players(settings['directory'], player[1]) if player else (read_national(settings['directory']) if team == '0' else read_insight(settings['directory'], insight[1]) if insight else read_view(settings['directory'], team))
+            body = portal_snapshot(settings['directory'], settings['teams']) if portal else history_page(read_history(settings['directory'], team), int(history[2])) if history else read_players(settings['directory'], player[1]) if player else (read_national(settings['directory']) if team == '0' else read_insight(settings['directory'], insight[1]) if insight else read_view(settings['directory'], team))
         except FileNotFoundError:
             self.reply(404)
             return

@@ -26,8 +26,9 @@
 .fanApp .raceGrid>:is(.roadPanel,.moversPanel),.fanApp .teamFinder{border:0;border-top:2px solid var(--sports-rule);border-radius:0;background:none;box-shadow:none;padding:22px 0}
 .fanApp .focusTeams article{border:0;border-bottom:1px solid var(--sports-rule);border-radius:0;background:none;padding:18px 0}
 .fanApp .programHero{border-radius:0;border-bottom:2px solid var(--sports-rule);padding:16px 0;background:none}
-.fanApp .programHero .fanTeamMark{width:88px;height:88px;background:none}
+.fanApp .programHero .fanTeamMark{width:88px;height:88px;flex:0 0 88px;background:none}
 .fanApp .programHero .fanTeamMark img{width:84px;height:84px;object-fit:contain}
+@media(max-width:650px){.fanApp .programHero .fanTeamMark{width:64px;height:64px;flex-basis:64px}.fanApp .programHero .fanTeamMark img{width:60px;height:60px}}
 .fanApp .fanFooter{padding-top:26px;margin-top:38px}
 .sportsSectionNav{display:flex;gap:24px;flex-wrap:wrap;border-bottom:1px solid var(--sports-rule);margin-bottom:20px}
 .sportsSectionNav a{padding:12px 0;color:var(--muted);font-weight:750;text-decoration:none}

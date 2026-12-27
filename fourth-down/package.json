@@ -23,6 +23,7 @@
     "test:teams": "node scripts/team-pages-browser-check.mjs"
   },
   "dependencies": {
+    "@fontsource/barlow-condensed": "5.2.6",
     "lucide-react": "^0.468.0",
     "next": "15.5.29",
     "react": "^19.1.0",

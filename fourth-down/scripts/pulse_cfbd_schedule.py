@@ -1,5 +1,6 @@
 """Single-host scheduler and private SQLite edition history for the existing CFBD worker."""
 import collections
+from datetime import datetime, timezone
 import fcntl
 import hashlib
 import json
@@ -12,6 +13,7 @@ import unicodedata
 from urllib.error import HTTPError
 
 DAY = 86400
+HISTORY_CYCLES, HISTORY_ROWS, HISTORY_BYTES = 6, 2000, 4*1024*1024
 TEAM_STATS = {'totalYards', 'rushingYards', 'netPassingYards', 'turnovers', 'interceptions'}
 PLAYER_STATS = {('passing','YDS'), ('rushing','YDS'), ('receiving','YDS')}
 # All calls are national. A daily account check shares the budget with observation reads.
@@ -20,6 +22,13 @@ INTERVAL = {'/info': DAY, '/teams/fbs': 7*DAY, '/player/portal': DAY,
             '/roster': 7*DAY, '/stats/season/advanced': DAY,
             '/stats/season': 7*DAY, '/stats/player/season': 7*DAY}
 SCHOOLS = Path(__file__).resolve().parents[1] / 'app/data/pulse-teams-2026.json'
+
+
+def portal_year(season, now):
+    """Winter entries are filed under the next year from December.
+    Never moves backwards from the configured season. Other datasets keep the season."""
+    date=datetime.fromtimestamp(now,timezone.utc)
+    return max(season, date.year+int(date.month==12))
 
 
 def initialize(db):
@@ -103,8 +112,11 @@ def project(path, rows, mapping, year):
             if not name or not origin: continue
             for label,who in [('outgoing',origin),('incoming',dest)]:
                 if clean(who) in mapping:
-                    teams[mapping[clean(who)]].append(dict(name=name,position=text_field(r.get('position')),direction=label,
-                        origin=origin,destination=dest,date=text_field(r.get('transferDate'))))
+                    fact=dict(name=name,position=text_field(r.get('position')),direction=label,
+                              origin=origin,destination=dest,date=text_field(r.get('transferDate')))
+                    # Only the provider's explicit value; absence says nothing either way.
+                    if r.get('eligibility')=='Withdrawn': fact['withdrawn']=True
+                    teams[mapping[clean(who)]].append(fact)
             continue
         if path=='/recruiting/players': school=text_field(r.get('committedTo'))
         team=mapping.get(clean(school))
@@ -161,7 +173,8 @@ def pack(path, rows):
         values.sort(key=lambda r:(r['date'],r['name']),reverse=True)
         display={d:{'count':sum(r['direction']==d for r in values),
                     'positions':dict(collections.Counter(r['position'] or 'Unlisted' for r in values if r['direction']==d)),
-                    'examples':[r for r in values if r['direction']==d][:12]} for d in ('incoming','outgoing')}
+                    'examples':[{k:v for k,v in r.items() if k!='withdrawn'}  # deployed readers reject new fields
+                                for r in values if r['direction']==d][:12]} for d in ('incoming','outgoing')}
     elif path=='/roster':
         display={'listed':len(values),'positions':dict(collections.Counter(r['position'] for r in values))}
     elif path=='/recruiting/players':
@@ -210,7 +223,9 @@ def scheduled(db, jobs, secret, fetch, controlled=False):
     db.execute('CREATE TABLE IF NOT EXISTS cf_identity(season INTEGER PRIMARY KEY, mapping TEXT NOT NULL)')
     season=jobs['/teams/fbs']['year']
     for path in INTERVAL:
-        params=jobs[path]; year=params.get('year',season)
+        params=jobs[path]
+        if path=='/player/portal': params={**params,'year':portal_year(season,time.time())}
+        year=params.get('year',season)
         scope=f'{year}{path}' if path!='/info' else '/info'
         identity=db.execute('SELECT mapping FROM cf_identity WHERE season=?',(season,)).fetchone()
         if path not in ('/teams/fbs','/info') and not identity: continue
@@ -289,6 +304,39 @@ def run_on_volume(filename,jobs,secret,fetch,controlled=False):
                 sync(db,path.parent/'views')
 
 
+def export_transfer_history(db,directory,allowed):
+    """Every collected portal cycle, from stored facts only; no provider calls.
+    Separate files leave the 24 KiB team views, and their readers, unchanged."""
+    teams=collections.defaultdict(list)
+    rows=db.execute("""SELECT e.scope,e.team,e.revision,e.facts,s.observed,c.provenance,c.checked FROM cf_editions e
+      JOIN cf_checks c USING(scope) JOIN cf_seen s ON s.team=e.team AND s.scope=e.scope
+      WHERE e.scope LIKE '%/player/portal' AND e.revision=(
+      SELECT MAX(h.revision) FROM cf_editions h WHERE h.team=e.team AND h.scope=e.scope)""")
+    for scope,team,revision,facts,observed,source,latest in rows:
+        teams[team].append((int(scope.split('/')[0]),revision,json.loads(facts),observed,source,latest))
+    for team in allowed:
+        file=directory/('history-'+team+'.json')
+        if team not in teams:
+            file.unlink(missing_ok=True)
+            continue
+        cycles,records=[],[]
+        for year,revision,facts,observed,source,latest in sorted(teams[team],key=lambda r:-r[0])[:HISTORY_CYCLES]:
+            cycle=dict(year=year,revision=revision,observedAt=observed,inLatest=observed==latest,source=source)
+            for direction in ('incoming','outgoing'):
+                side=sorted((r for r in facts if r['direction']==direction),
+                            key=lambda r:(r['date'],r['name']),reverse=True)
+                cycle[direction]=len(side)  # true count, even if rows are bounded
+                records.extend(dict(r,year=year) for r in side[:HISTORY_ROWS])
+            cycles.append(cycle)
+        data=json.dumps({'version':1,'team':team,'cycles':cycles,'records':records},sort_keys=True,separators=(',',':'))
+        if len(data.encode())>HISTORY_BYTES:
+            print('transfer history too large; previous file retained for team',team)
+            continue
+        if file.exists() and file.read_text()==data: continue
+        pending=file.with_suffix('.pending')
+        pending.write_text(data);pending.replace(file)
+
+
 def export_team_views(db,directory,season,class_year):
     directory.mkdir(mode=0o700,parents=True,exist_ok=True)
     editions=collections.defaultdict(dict)
@@ -297,14 +345,20 @@ def export_team_views(db,directory,season,class_year):
             '/stats/season':'teamStats','/stats/player/season':'playerStats'}
     for path,label in labels.items():
         year=class_year if path.startswith('/recruiting') else season
-        scope=f'{year}{path}'
-        rows=db.execute("""SELECT e.team,e.revision,e.display,s.observed,c.provenance,c.checked FROM cf_editions e
-          JOIN cf_checks c USING(scope) JOIN cf_seen s ON s.team=e.team AND s.scope=e.scope WHERE e.scope=? AND e.revision=(
-          SELECT MAX(h.revision) FROM cf_editions h WHERE h.team=e.team AND h.scope=e.scope)""",(scope,))
-        for team,revision,display,checked,source,latest in rows:
-            editions[team][label]={'year':year,'revision':revision,'observedAt':checked,'source':source,
-                                   'inLatest':checked==latest,'value':json.loads(display)}
+        # A team with no rows yet in a new portal cycle keeps its earlier one, labelled by year.
+        years=[year]
+        if path=='/player/portal':
+            years=sorted(int(r[0].split('/')[0]) for r in db.execute(
+                "SELECT scope FROM cf_checks WHERE scope LIKE '____/player/portal'"))
+        for year in years:
+            rows=db.execute("""SELECT e.team,e.revision,e.display,s.observed,c.provenance,c.checked FROM cf_editions e
+              JOIN cf_checks c USING(scope) JOIN cf_seen s ON s.team=e.team AND s.scope=e.scope WHERE e.scope=? AND e.revision=(
+              SELECT MAX(h.revision) FROM cf_editions h WHERE h.team=e.team AND h.scope=e.scope)""",(f'{year}{path}',))
+            for team,revision,display,checked,source,latest in rows:
+                editions[team][label]={'year':year,'revision':revision,'observedAt':checked,'source':source,
+                                       'inLatest':checked==latest,'value':json.loads(display)}
     allowed={str(t['id']) for t in json.loads(SCHOOLS.read_text())['teams']}
+    export_transfer_history(db,directory,allowed)
     for team in allowed:
         file=directory/(team+'.json')
         if team not in editions:

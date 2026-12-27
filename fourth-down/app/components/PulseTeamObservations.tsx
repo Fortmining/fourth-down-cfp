@@ -1,29 +1,21 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useState} from 'react';
 import Link from 'next/link';
 import PlayerArtwork from './PlayerArtwork';
 import PlayerRosterPanel from './PlayerRosterPanel';
 import usePlayerRoster from './usePlayerRoster';
 import {identifyStatsPlayers} from '../lib/player-identities';
+import PortalBoard from './PortalBoard';
+import TeamTransferHistory from './TeamTransferHistory';
 import PlayerStatsPanel from './PlayerStatsPanel';
 import {playerEdition,playerGroup} from '../lib/player-stats-view';
 import type {NewsAudience} from '../lib/news-pulse';
 import {pulseTeams} from '../lib/pulse-teams';
+import PositionMoves from './PositionMoves';
+import {transferStatus} from '../lib/portal-national';
 
-type Edition<T>={source:string;observedAt:number;year:number;inLatest:boolean;value:T};
-type Prospect={id:string;name:string;position:string;stars:number|null;rank:number|null};
-type Transfer={name:string;origin:string;destination:string;position:string;date:string};
-type Group={count:number;examples:Transfer[];positions?:Record<string,number>};
-type Data={
- roster?:Edition<{listed:number;positions:Record<string,number>}>;
- recruits?:Edition<{reported:number;prospects:Prospect[]}>;
- classRank?:Edition<{rank?:number}>;
- transfers?:Edition<{incoming:Group;outgoing:Group}>;
- analytics?:Edition<Record<string,number>>;
- teamStats?:Edition<Record<string,number>>;
- playerStats?:Edition<{leaders:{id:string;name:string;category:string;yards:number}[]}>;
-
-};
+import {useTeamObservation,type Data,type Edition} from './useTeamObservation';
+export {useTeamObservation};
 function Credit({row}:{row:Edition<unknown>}) {
  return <small>{row.year} · <a href={row.source.includes('cfbfastR')?'https://github.com/sportsdataverse/cfbfastR-data/tree/d48ef3c6a28c003e00c79d3fab4b998eb7869638/rosters':'https://collegefootballdata.com/'}>{row.source}</a> · Observed {new Date(row.observedAt*1000).toLocaleDateString()}
   {!row.inLatest&&' · Last known record; absent from latest dataset'}</small>;
@@ -33,6 +25,8 @@ export default function PulseTeamObservations({desk,team,setTeam,audience,hideTe
  const followed=audience.following?.items.find(f=>f.kind==='team'&&f.createdAt<=now&&f.expiresAt>now);
  const selected=team||audience.favorites[0]?.id||followed?.id||'';
  const [opponent,setOpponent]=useState('');
+ const [transferQuery,setTransferQuery]=useState('');
+ const terms=transferQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
  const primary=useTeamObservation(selected);
  const roster=usePlayerRoster(desk==='team'?selected:'');
  const stats=identifyStatsPlayers(roster?.statistics??playerEdition(selected,primary?.data?.playerStats),roster);
@@ -40,7 +34,7 @@ export default function PulseTeamObservations({desk,team,setTeam,audience,hideTe
  const data=primary?.data;
  const recruiting=desk==='signing'||desk==='recruiting';
  const available=recruiting?data?.recruits||data?.classRank:desk==='portal'?data?.transfers:data?.analytics||data?.roster||data?.teamStats||data?.playerStats;
- return <section className="newsEmpty scoutingPanel" aria-label="Team observations">
+ const panel=<section className="newsEmpty scoutingPanel" aria-label="Team observations">
   <h2>{recruiting?'Reported recruiting class':desk==='portal'?'Transfer records by season':'Team scouting'}</h2>
   {!hideTeamPicker&&<label>{recruiting?'Recruiting team':desk==='portal'?'Portal team':'Scouting team'} <select value={selected} onChange={event=>setTeam(event.target.value)}>
     <option value="">Choose a team</option>{pulseTeams.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
@@ -52,11 +46,11 @@ export default function PulseTeamObservations({desk,team,setTeam,audience,hideTe
   {recruiting&&selected&&primary&&!data?.classRank?.value.rank&&<p>Class ranking is currently unavailable{data?.recruits?.year?` for ${data.recruits.year}`:''}. Reported commitments remain separate from official signings.</p>}
   {recruiting&&data?.classRank?.value.rank&&<p>Class ranking · No. {data.classRank.value.rank} <Credit row={data.classRank}/></p>}
   {desk==='portal'&&data?.transfers&&now-data.transfers.observedAt*1000>36*3600000&&<p role="status">Transfer data is stale. These are the last sourced records, not a current portal update.</p>}
-  {desk==='portal'&&data?.transfers&&<>{(['incoming','outgoing'] as const).map(key=>{
-   const group=data.transfers!.value[key];return <div key={key}><h3>{key==='incoming'?'Reported destinations':'Reported departures'} · {group.count}</h3>
+  {desk==='portal'&&data?.transfers&&<><PositionMoves incoming={data.transfers.value.incoming.examples} outgoing={data.transfers.value.outgoing.examples} totalIn={data.transfers.value.incoming.count} totalOut={data.transfers.value.outgoing.count}/><label>Search supplied team records <input type="search" value={transferQuery} onChange={e=>setTransferQuery(e.target.value)} placeholder="Player, position, or school" /></label>{(['incoming','outgoing'] as const).map(key=>{
+   const group=data.transfers!.value[key];const matches=group.examples.filter(p=>{const text=[p.name,p.position,p.origin,p.destination].join(' ').toLowerCase();return terms.every(t=>text.includes(t));});return <div key={key}><h3>{key==='incoming'?'Reported destinations':'Reported departures'} · {group.count}</h3>
     {group.positions&&<p>{positionSummary(group.positions)}</p>}
-    <p className="personnelPreviewNote">{group.examples.length===group.count?`${group.examples.length} available records`:`Showing ${group.examples.length} of ${group.count} records supplied by the current feed.`}</p><div className="transferRows">{group.examples.map((p,i)=><article key={i}><span className="playerAvatar" aria-hidden="true">{p.name.split(' ').slice(0,2).map(n=>n[0]).join('')}</span><div><h4>{p.name} <small>{p.position||'Position unlisted'}</small></h4><p>{p.origin} <span aria-label="to">→</span> {p.destination||'Destination undisclosed'}</p><small className="statusTag">Reported · {p.date?p.date.slice(0,10):'Date unavailable'}</small></div></article>)}</div></div>;
-  })}<p>Reported transfer records. An indicated destination is not proof of enrollment. Withdrawals and confirmed arrivals require separate evidence.</p><Credit row={data.transfers}/></>}
+    <p className="personnelPreviewNote">{group.examples.length===group.count?`${group.examples.length} available records`:`Showing ${group.examples.length} of ${group.count} records supplied by the current feed.`}</p>{terms.length>0&&<p role="status">{matches.length} matches in supplied records</p>}<div className="transferRows">{matches.map((p,i)=><article key={i}><span className="playerAvatar" aria-hidden="true">{p.name.split(' ').slice(0,2).map(n=>n[0]).join('')}</span><div><h4><a className="portalLink" href={'/transfers?player='+encodeURIComponent(p.name)}>{p.name}</a> <small>{p.position||'Position unlisted'}</small></h4><p>{p.origin} <span aria-label="to">→</span> {p.destination||'Destination undisclosed'}</p><small className="statusTag">{transferStatus(p)} · {p.date?p.date.slice(0,10):'Date unavailable'}</small></div></article>)}</div></div>;
+  })}<p>Reported transfer records. An indicated destination is not proof of enrollment. Arrivals are not confirmed here. A withdrawal is shown only when a full list carries the provider’s explicit value.</p><Credit row={data.transfers}/><TeamTransferHistory key={selected} team={selected}/></>}
   {desk==='team'&&data?.roster&&<><p>{data.roster.value.listed} players listed on the roster</p>
     <p>{Object.entries(data.roster.value.positions).sort((a,b)=>b[1]-a[1]).map(([p,n])=>p+' '+n).join(' · ')}</p><Credit row={data.roster}/></>}
   {desk==='team'&&selected&&<label>Compare with <select value={opponent===selected?'':opponent} onChange={event=>setOpponent(event.target.value)}>
@@ -73,20 +67,11 @@ export default function PulseTeamObservations({desk,team,setTeam,audience,hideTe
       <li key={group+':'+player.id}><PlayerArtwork player={player} logo={selected?`https://a.espncdn.com/i/teamlogos/ncaa/500/${selected}.png`:undefined}/>{player.name} · {metrics[0].value.toLocaleString()} {metrics[0].label.toLowerCase()}</li>))}</ul>
     <small>{stats.season} · <a href={stats.source}>Statistics source</a> · {stats.through??'Game cutoff unavailable'}</small></details>}
  </section>;
-}
-
-export function useTeamObservation(id:string){
- const [packet,setPacket]=useState<{id:string;data:Data|null;stale?:boolean;refreshAt?:string}|null>(null);
- useEffect(()=>{
-   if(!id)return;
-   const controller=new AbortController();
-   fetch('/api/news-pulse/intelligence/'+encodeURIComponent(id),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])})
-    .then(async response=>{if(!response.ok)throw Error();return response.json();})
-    .then(result=>{if(!controller.signal.aborted)setPacket({id,data:result?.view?.datasets||null,stale:result?.stale===true,refreshAt:result?.lastSuccessfulRefresh});})
-    .catch(()=>{if(!controller.signal.aborted)setPacket({id,data:null});});
-   return ()=>controller.abort();
- },[id]);
- return id&&packet?.id===id?packet:null;
+ if(desk!=='portal'||!hideTeamPicker||!selected)return panel;
+ return <>
+  <PortalBoard key={selected} team={selected} edition={data?.transfers} stale={primary?.stale} loading={!primary}/>
+  <details key={'source-'+selected} className="fdProvider"><summary>Provider totals, search &amp; history</summary>{panel}</details>
+ </>;
 }
 
 const positionSummary=(positions:Record<string,number>)=>Object.entries(positions).sort((a,b)=>b[1]-a[1]).map(([p,n])=>p+' '+n).join(' · ');

@@ -1,0 +1,290 @@
+/* Fourth Down — shared scoreboard, action colors and typography. */
+html body .shell[data-appearance]{
+ --fd-face:"Barlow Condensed","Avenir Next Condensed",Impact,sans-serif;
+ --fd-edge:#ffbc57;--fd-well:#15233b;--fd-glass:#0b1527f5;--fd-red:#ff8c80;
+ --fd-on:#48dda2;--fd-onText:#0e2033;
+ font-variant-numeric:tabular-nums;
+}
+html body .shell[data-appearance=dark]{
+ --bg:#080f1d;--panel:#0e192c;--soft:#142139;--border:#26364e;--ink:#f4f7ff;
+ --muted:#adbed5;--gold:var(--fd-edge);--mint:var(--fd-on);color-scheme:dark;
+ color:var(--ink);background-color:var(--bg)
+}
+html body .shell[data-appearance=light]{
+ --bg:#f4f7fc;--panel:#fff;--soft:#ecf2fa;--border:#cfdaea;--ink:#101e35;
+ --muted:#4d607c;--fd-edge:#915000;--fd-well:#eaf0f9;--fd-glass:#fffffff7;
+ --fd-on:#09764c;--fd-red:#bf3020;--gold:var(--fd-edge);color-scheme:light;
+ color:var(--ink);background-color:var(--bg)
+}
+body:has(.shell[data-appearance=dark]){background:#080f1d}
+body:has(.shell[data-appearance=light]){background:#f4f7fc}
+html body .shell[data-theme=turf][data-appearance=dark]{--fd-edge:#65e1ad}
+html body .shell[data-theme=blue][data-appearance=dark]{--fd-edge:#88c3ff}
+html body .shell[data-theme=prime][data-appearance=dark]{--fd-edge:#ff9d84}
+html body .shell[data-theme=turf][data-appearance=light]{--fd-edge:#006546}
+html body .shell[data-theme=blue][data-appearance=light]{--fd-edge:#135caa}
+html body .shell[data-theme=prime][data-appearance=light]{--fd-edge:#aa3621}
+.shell[data-appearance] :is(.fdHeader,.fdHome,.fdDirectory,.fdAlerts) :focus-visible{outline:3px solid var(--fd-edge);outline-offset:2px}
+.shell[data-appearance] .siteHeader.fdHeader{display:flex;align-items:center;justify-content:space-between;min-height:72px;gap:12px;flex-wrap:nowrap;border-bottom:1px solid var(--border);padding:10px 0;background:var(--bg)}
+.shell .siteHeader.fdHeader .brand{display:flex;align-items:center;gap:11px;font:700 26px/1 var(--fd-face);letter-spacing:.01em;white-space:nowrap;color:var(--ink);margin:0;padding:0;text-decoration:none}
+.fdEmblem{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:1px;width:41px;height:34px;transform:skew(-9deg);background:#ffbb52;color:#0a1527;border-radius:5px;font:700 28px/.94 var(--fd-face);letter-spacing:-.035em;box-shadow:inset 0 -3px 0 #de861e}
+.fdEmblem sup{font-size:12px;letter-spacing:0;margin-top:-8px;top:0}
+.shell .fdHeader .fdUtilities{display:flex;gap:4px;flex-shrink:0}
+.shell .fdHeader .fdUtilities a{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--border);background:var(--panel);border-radius:50%;color:var(--ink)}
+.shell .fdHeader .fdUtilities a:hover{border-color:var(--fd-edge);color:var(--fd-edge)}
+.shell .fdHeader .desktopTrackerNav{margin:0;justify-content:center;align-items:center;gap:clamp(1px,.7vw,14px)}
+.shell .fdHeader .desktopTrackerNav a{color:var(--muted);padding:14px 8px;border-radius:0;font:700 17px/1.05 var(--fd-face);text-transform:uppercase;letter-spacing:.025em}
+.shell .fdHeader .desktopTrackerNav a:is([aria-current=page],:hover){color:var(--fd-edge);background:none;box-shadow:inset 0 -2px var(--fd-edge)}
+.shell .mobileTrackerNav{display:none}
+.shell[data-appearance] .pageHeading{padding:25px 0 20px;margin:0;max-width:none;border:0}
+.shell[data-appearance] .pageHeading h1,.shell[data-appearance] .teamHero h1,.shell[data-appearance] .detailShell h1,
+.shell[data-appearance] .sectionHeading h2,.shell .fdDirectory h3,.shell .fdHome h2,
+.shell .fdSheet .moreSheetHeading h2,.shell[data-appearance] .moreSettings :is(h2,h3),.shell .gamesExplorer :is(h2,h3),
+.shell .teamPage h2,.shell.detailShell :is(h1,h2),.shell .playoffTop12 h2,.shell .teamFinder h2{
+ font:700 clamp(25px,2.5vw,32px)/1.06 var(--fd-face);text-transform:uppercase;letter-spacing:.008em;color:var(--ink);margin:0
+}
+.shell[data-appearance] .pageHeading h1,.shell[data-appearance] .teamHero h1{font-size:clamp(36px,4vw,54px)}
+.shell .pageHeading>p:not(.eyebrow):last-child{margin:7px 0 0;font-size:15px;line-height:1.45;color:var(--muted)}
+.shell[data-appearance] .eyebrow,.shell .fdTopline>div>small{font-family:inherit;font-size:11px;line-height:1.3;font-weight:800;letter-spacing:.13em;text-transform:uppercase;color:var(--fd-edge)}
+.shell[data-appearance] .fdDirectory{display:grid;gap:20px;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;margin:4px 0 22px}
+.shell .fdDirectory h3{margin:0 0 10px;color:var(--fd-edge);font-size:21px}
+.shell .fdDirectory section{padding:0;margin:0;min-width:0;border:0;background:none}
+.shell .fdDirectory section>div{display:grid;gap:6px}
+.shell .fdDirectory :is(section>div a,.fdAbout){display:flex;align-items:center;gap:9px;min-height:52px;padding:11px 12px;font:inherit;font-size:14px;line-height:1.18;color:var(--ink);background:var(--panel);border:1px solid var(--border);border-radius:10px;text-decoration:none}
+.shell .fdDirectory svg{flex:none;color:var(--fd-edge)}
+.shell .fdDirectory a svg:last-child{margin-left:auto;color:var(--muted)}
+.shell .fdDirectory .fdAbout{grid-column:1/-1;background:none;color:var(--muted);border:0}
+.shell .fdDirectory section>div a:hover{border-color:var(--fd-edge)}
+.shell .fdSheet.moreNavSheet{padding:18px 18px calc(12px + env(safe-area-inset-bottom));background:var(--bg);max-height:90dvh}
+.shell .fdSheet .moreSheetHeading{margin:0 0 14px}
+.shell .fdSheet .moreSheetHeading button{display:grid;place-items:center;padding:0;min-width:44px;min-height:44px;border-radius:50%;background:var(--soft);color:var(--ink)}
+.shell .fdSheet .fdDirectory{grid-template-columns:minmax(0,1fr);margin-bottom:0;gap:14px}
+.shell .fdSheet .fdDirectory section>div{grid-template-columns:repeat(2,minmax(0,1fr))}
+.shell .fdSheet .fdDirectory h3{font-size:18px;margin-bottom:7px}
+.shell .fdSheet .fdDirectory section>div a{font-size:13px;min-width:0;padding:9px;min-height:46px;gap:7px}
+.shell .fdSheet .fdDirectory a svg:last-child{display:none}
+.shell .fdSheet .fdDirectory b{font:inherit;font-weight:700;letter-spacing:-.01em}
+@media(max-width:1000px){
+ html body .shell[data-appearance]{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+ .shell .siteHeader.fdHeader{min-height:64px;padding:9px 0;gap:8px}
+ .shell .siteHeader.fdHeader .brand{font-size:23px;gap:9px}
+ .shell .fdHeader .desktopTrackerNav{display:none}
+ html body .shell[data-appearance] .mobileTrackerNav{position:fixed;isolation:isolate;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;inset:auto 0 0;min-height:64px;padding:5px max(7px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(7px,env(safe-area-inset-left));z-index:50;border-top:1px solid var(--border);background:var(--fd-glass);backdrop-filter:blur(16px)}
+ html body .shell .mobileTrackerNav :is(a,button){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:5px 0;min-width:0;font-size:11px;font-weight:700;color:var(--muted);min-height:53px;line-height:1.15;border-radius:10px;text-decoration:none}
+ html body .shell .mobileTrackerNav :is(a[aria-current=page],button.active,button[aria-expanded=true]){color:var(--fd-edge);background:color-mix(in srgb,var(--fd-edge) 9%,transparent);box-shadow:none}
+ .shell .fdHeader .fdUtilities a{border:0;background:transparent}
+}
+@media(max-width:700px){
+ html body .shell[data-appearance]{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+ .shell[data-appearance] .fdDirectory{grid-template-columns:1fr}
+ .shell[data-appearance] .pageHeading{padding:18px 0 14px}
+ .shell[data-appearance] .pageHeading h1{font-size:34px}
+ .shell[data-appearance] .pageHeading>p:not(.eyebrow):last-child{font-size:14px}
+}
+@media(max-width:355px){
+ .shell .fdSheet.moreNavSheet{padding-inline:10px}
+ .shell .fdSheet .fdDirectory section>div a{font-size:12px;padding:6px}
+ .shell .siteHeader.fdHeader .brand{font-size:20px}
+ .shell .fdEmblem{width:34px;font-size:23px;height:30px}
+}
+
+/* Favorite-team home */
+.fdHome,.fdLead,.fdHomeColumns,.fdLead>div,.fdHomeColumns>*{min-width:0}
+.shell .fdHome a{color:inherit;text-decoration:none}
+.shell .fdHome :is(.fdTopline,.fdMatchBar,.fdQuick,.fdRosterBox,.fdWelcome) a:hover{text-decoration:underline;text-underline-offset:3px}
+.fdTopline,.fdFavorites,.fdMatchTop,.fdMatchBar,.fdSubhead,.fdQuick a,.fdWelcome a,.fdFavJump{display:flex;align-items:center;gap:8px}
+.fdTopline{justify-content:space-between;margin:24px 0 12px}
+.shell .fdTopline h2{display:flex;flex-wrap:wrap;align-items:center;gap:9px;font-size:clamp(36px,4.5vw,61px);line-height:1.04;margin:3px 0}
+.fdTopline h2 span{padding:4px 7px;font:700 16px/1 var(--fd-face);border:1px solid color-mix(in srgb,var(--fd-edge) 34%,transparent);color:var(--fd-edge);background:color-mix(in srgb,var(--fd-edge) 10%,transparent);border-radius:5px}
+.shell .fdTopline a,.shell .fdTopline button,.shell .fdFavorites :is(a,button),.shell .fdSavedTeams a{display:inline-flex;gap:6px;align-items:center;color:var(--muted);font-size:13px;font-weight:600}
+.shell .fdTopline button{border:0;min-height:44px;background:none;padding:0;flex-shrink:0;max-width:36%;line-height:1.3}
+.shell .fdTopline button svg{flex-shrink:0;color:var(--fd-edge)}
+.shell .fdFavorites,.shell .fdSavedTeams{gap:7px;overflow-x:auto;scrollbar-width:thin;padding:3px 0 6px;margin:0 0 12px}
+.shell .fdFavorites :is(a,button),.shell .fdSavedTeams a{flex:none;min-height:44px;white-space:nowrap;border:1px solid var(--border);padding:6px 13px;border-radius:24px;background:var(--panel);color:var(--ink);text-decoration:none}
+.shell .fdFavorites button[aria-pressed=true]{color:var(--fd-edge);border-color:var(--fd-edge);background:color-mix(in srgb,var(--fd-edge) 8%,var(--panel))}
+.shell .fdFavorites a{color:var(--muted);border-style:dashed}
+.shell :is(.fdFavorites,.fdSavedTeams) .fanTeamMark{width:24px;height:24px;min-width:24px;flex:0 0 24px;border-radius:6px;position:relative;display:grid;place-items:center;background:#f4f7fc;color:#15213a;overflow:hidden}
+.shell :is(.fdFavorites,.fdSavedTeams) .fanTeamMark img,.shell .fdMatch .fanTeamMark img{object-fit:contain;position:absolute;inset:0;width:100%;height:100%;padding:2px;background:#f4f7fc}
+.fdLead,.fdHomeColumns{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:20px;align-items:stretch}
+.fdLead>div:first-child{display:flex;flex-direction:column;gap:12px}
+.fdMatch,.fdNoGame,.fdWelcome,.fdRosterBox>div{border:1px solid var(--border);border-radius:16px;background:var(--panel);min-width:0;overflow:hidden}
+.fdNoGame,.fdWelcome{padding:24px;display:grid;align-content:center;gap:14px;flex:1}
+.fdWelcome{background:linear-gradient(125deg,var(--panel),var(--fd-well))}
+.shell :is(.fdWelcome,.fdNoGame) :is(a,svg){color:var(--fd-edge);font-weight:700}
+.fdWelcome p{margin:0;line-height:1.5;color:var(--muted)}
+.fdMatch{flex:1;position:relative;display:flex;flex-direction:column;background:#101d32;color:#f4f7ff}
+.fdMatchTop,.fdMatchBar{justify-content:space-between;padding:12px 18px;flex-wrap:wrap;gap:6px;line-height:1.3}
+.fdMatchTop b{font:700 16px/1.15 var(--fd-face);color:#ffc268;letter-spacing:.065em;text-transform:uppercase}
+.fdMatchTop .fdLive{color:#5ee3ac}
+.fdMatchTop span{font-size:12px;color:#d2dfef;font-weight:600}
+.fdVersus{position:relative;isolation:isolate;display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(80px,.65fr) minmax(0,1fr);gap:4px;padding:26px 12px;flex:1;
+ background:linear-gradient(108deg,color-mix(in srgb,var(--side-a) 44%,#101d33),#101c32 48%,#0f1c33 52%,color-mix(in srgb,var(--side-b) 46%,#101d33))}
+.fdVersus:before,.fdVersus:after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
+.fdVersus:before{background:repeating-linear-gradient(90deg,#fff1 0 1px,transparent 1px 10%);background-position:50% 0;mask-image:linear-gradient(#000a,transparent 98%)}
+.fdVersus:after{background:repeating-linear-gradient(90deg,#fff5 0 1px,transparent 1px 2%) 0 0/100% 6px repeat-x,repeating-linear-gradient(90deg,#fff4 0 1px,transparent 1px 2%) 0 bottom/100% 6px repeat-x}
+.fdMiddle,.fdSide{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;text-align:center;gap:5px}
+.fdSide0{grid-column:1;grid-row:1}.fdSide1{grid-column:3;grid-row:1}.fdMiddle{grid-column:2;grid-row:1}
+.shell .fdMatch .fdSide{color:white}
+.shell .fdMatch .fanTeamMark{display:grid;place-items:center;position:relative;width:76px;height:76px;min-width:0;flex:none;background:#f4f7fc;color:#15213a;border-radius:19px;font:700 40px/1 var(--fd-face);box-shadow:0 5px 22px #02081740;margin-bottom:7px;overflow:hidden}
+.shell .fdMatch .fanTeamMark img{padding:7px}
+.fdSide strong,.fdMiddle i,.fdMiddle b{font:700 clamp(23px,2.25vw,35px)/1 var(--fd-face);letter-spacing:.005em;text-transform:uppercase;overflow-wrap:anywhere}
+.fdSide strong em{font-style:normal;color:#ffca79;font-size:.73em}
+.fdMiddle b{font-size:clamp(24px,2.4vw,34px);white-space:nowrap}
+.fdSide small,.fdMiddle small{font-size:13px;color:#d5e0f3;line-height:1.3;overflow-wrap:anywhere}
+.fdMiddle i{font-size:17px;color:#abbdd4;letter-spacing:.09em;font-style:italic}
+.shell .fdMatchBar{padding:3px 12px;background:#0f1b30;border-top:1px solid #ffffff12}
+.shell .fdMatchBar a{display:flex;align-items:center;justify-content:center;gap:4px;min-height:44px;padding:0 6px;font-size:14px;font-weight:700;color:#edf3ff}
+.shell .fdMatchBar a:first-child{color:#ffc369}
+.fdOddsLine{text-align:center;padding:8px;border-top:1px solid #ffffff12}
+.fdOddsLine>a{display:flex;align-items:center;justify-content:center;gap:4px 16px;flex-wrap:wrap;font-size:13px;color:#fff}
+.fdOddsLine small{color:#b6c5dc;font-size:11px}
+.fdQuick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.shell .fdQuick a{padding:13px 2px;flex-direction:column;justify-content:center;border:1px solid var(--border);background:var(--panel);border-radius:12px;gap:7px;font-size:13px;font-weight:700}
+.fdQuick svg,.fdSubhead svg{color:var(--fd-edge);width:20px;height:20px;flex:none}
+.fdRosterBox{display:grid;gap:12px;min-width:0}
+.fdRosterBox>div{padding:8px 16px 11px}
+.fdRosterBox>div>small{display:block;font-size:11px;color:var(--muted);margin-top:6px}
+.fdSubhead{min-height:42px}
+.shell .fdSubhead h2{font-size:23px;flex:1}
+.fdRosterBox p{font-size:14px;line-height:1.4;color:var(--muted);margin:5px 0 9px}
+.fdRosterBox strong{color:var(--fd-on);font-size:19px}
+.fdMove{display:grid;grid-template-columns:40px 1fr auto;gap:8px;align-items:center;border-top:1px solid var(--border);font-size:14px;min-height:42px;padding:6px 0}
+.fdMove b{overflow-wrap:anywhere}
+.fdMove>span{font:700 15px/1.2 var(--fd-face);color:var(--muted)}
+.fdMove small{font:700 13px/1.1 var(--fd-face);letter-spacing:.03em;text-transform:uppercase;color:var(--fd-edge);max-width:95px;text-align:right}
+.shell .fdHome .scoreTicker{margin:22px 0 6px}
+.shell .fdHomeColumns .homeSection{margin:12px 0}
+.shell .fdHomeColumns .featuredGames{grid-template-columns:minmax(0,1fr);gap:9px}
+.shell .fdHomeColumns>.homeSection:only-child{grid-column:1/-1}
+.shell .fdHome .sectionHeading{margin:0 0 8px}
+.shell .fdHome .sectionHeading>a{color:var(--fd-edge);font-size:14px}
+.shell .fdHome .compactTeam{padding:6px 0}
+.shell[data-appearance] .compactGame{border:1px solid var(--border);border-radius:15px;background:var(--panel)}
+.shell .fdHome .compactGame.isLive{border-top:3px solid var(--fd-on)}
+.shell .compactGameBottom{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap}
+.shell .compactGameBottom a{color:var(--fd-edge)}
+@media(max-width:900px){
+ .fdLead,.fdHomeColumns{grid-template-columns:minmax(0,1fr);gap:15px}
+ .fdRosterBox{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .fdTopline{margin:15px 0 9px}
+}
+@media(max-width:650px){
+ .fdRosterBox{grid-template-columns:minmax(0,1fr);gap:10px}
+ .fdVersus{padding:17px 6px;grid-template-columns:minmax(0,1fr) minmax(70px,.7fr) minmax(0,1fr)}
+ .shell .fdMatch .fanTeamMark{width:58px;height:58px;font-size:28px;border-radius:14px;margin-bottom:3px}
+ .fdSide small,.fdMiddle small{font-size:11px}
+ .fdMiddle b{font-size:21px}
+ .fdMatchTop{padding:11px 12px}
+ .fdMatchTop b{font-size:14px}
+ .fdMatchTop span{font-size:11px}
+ .shell .fdMatchBar{padding:2px 8px}
+ .shell .fdMatchBar a{font-size:13px;padding:0 3px}
+ .shell .fdTopline button{font-size:11px;text-align:right}
+ .shell .fdQuick a{font-size:12px;padding:11px 0}
+ .fdQuick{gap:6px}
+ .shell .fdHomeColumns .homeSection{margin-bottom:0}
+ .fdSide strong{font-size:clamp(18px,5.3vw,23px)}
+ .fdLead>div:first-child{gap:9px}
+}
+
+
+/* Notification settings */
+.shell .moreSettings{max-width:840px;margin:0 auto;display:block}
+.shell main:has(.moreSettings)>.pageHeading{max-width:840px;margin-inline:auto}
+.shell .moreSettings .settingsJumpLinks{display:flex;gap:4px;overflow:auto;padding:0;margin:0 0 10px;border-bottom:1px solid var(--border);background:none}
+.shell .moreSettings .settingsJumpLinks a{display:flex;justify-content:center;align-items:center;flex:auto;padding:6px;min-height:44px;font-size:14px;color:var(--muted);font-weight:700;border:0;background:none;border-radius:0}
+.shell .moreSettings .settingsJumpLinks a:first-child{border-bottom:2px solid var(--fd-edge);color:var(--fd-edge)}
+.shell .moreSettings .fdAlerts{padding:0;margin:0 0 18px;background:none;box-shadow:none;border:0;display:block}
+.shell .fdAlertsTitle{display:flex;align-items:center;justify-content:space-between;padding:8px 0}
+.shell .fdAlerts .notificationSave{border:0;border-bottom:1px solid var(--border);border-radius:0;background:var(--bg);padding:6px 0 10px;min-height:56px;margin:0;z-index:10}
+.shell .fdAlerts .notificationSave p{font-size:14px;color:var(--muted)}
+.shell .fdAlerts .notificationSave button,.shell .fdAlerts .alertActions button,.shell .fdDeviceRow button{padding:10px 15px;min-height:44px;background:var(--fd-well);border:1px solid var(--border);font-size:14px;font-weight:700;letter-spacing:0;color:var(--ink);border-radius:10px}
+.shell .fdAlerts .notificationSave button{background:#ffbd5e;color:#101b30;border-color:#ffbd5e}
+.shell .fdAlerts button:disabled{opacity:.58;cursor:default}
+.shell .fdAlerts .notificationFeedback{position:static;margin:8px 0;overflow-wrap:anywhere}
+.shell .fdDeviceRow,.shell .fdAlerts button.fdFavJump{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--panel);border:1px solid var(--border);border-radius:13px;margin:10px 0;min-height:54px;text-align:left;width:100%;color:var(--ink);font-size:15px}
+.fdDeviceRow>div,.fdFavJump span,.fdTopic>span{flex:1;min-width:0;overflow-wrap:anywhere;display:grid;gap:3px;text-align:left}
+.shell .fdDeviceRow small,.shell .fdTopic small{font-size:13px;line-height:1.28;color:var(--muted);font-weight:450}
+.shell .fdAlerts .fdFavJump b,.shell .fdAlerts .fdFavJump svg,.shell .fdAlerts .fdDeviceRow svg{color:var(--fd-edge);font-size:14px;flex-shrink:0}
+.shell .fdDeviceRow button{padding:7px 13px;flex:none}
+.shell .fdAlerts :is(#portal-alerts,#favorite-teams,#device-delivery){scroll-margin-top:calc(84px + env(safe-area-inset-top))}
+.shell .fdTopics{margin:20px 0 14px}
+.shell .fdTopics fieldset{display:block;padding:0 14px;background:var(--panel);min-width:0;border:1px solid var(--border);border-radius:14px;margin:0}
+.shell .fdTopics legend{font:700 21px/1.2 var(--fd-face);letter-spacing:.02em;text-transform:uppercase;color:var(--fd-edge);padding:0 6px}
+.shell .fdTopics fieldset>.fdTopic{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:67px;border:0;border-radius:0;background:none;padding:12px 0;margin:0;color:var(--ink);font-size:15px;line-height:1.2;cursor:pointer}
+.shell .fdTopic svg{color:var(--muted);flex:none}
+.shell .fdTopics fieldset>.fdTopic+.fdTopic{border-top:1px solid var(--border)}
+.shell .fdTopics fieldset>.fdTopic input[role=switch]{appearance:none;-webkit-appearance:none;display:block;position:relative;box-sizing:border-box;border:1px solid var(--muted);border-radius:20px;flex:none;width:46px;height:27px;min-height:0;min-width:0;padding:0;margin:0;cursor:pointer;background:var(--soft)}
+.shell .fdTopics .fdTopic input[role=switch]:before{content:"";display:block;background:var(--muted);height:19px;width:19px;border-radius:50%;position:absolute;top:3px;left:3px}
+.shell .fdTopics fieldset>.fdTopic input[role=switch]:checked{background:var(--fd-on);border-color:transparent}
+.shell .fdTopics fieldset>.fdTopic input[role=switch]:checked:before{background:var(--bg);left:22px}
+.shell .fdTopics fieldset>p{font-size:14px;line-height:1.4;color:var(--muted)}
+.shell .fdTopics .alertActions{padding-bottom:14px;flex-wrap:wrap}
+.shell .fdAlerts .alertCategories{display:block}
+.shell .fdAlerts .notificationSection,.shell .fdAlerts>.alertPolicy,.shell .moreSettings :is(.notificationInbox,#appearance>section,.installGuide){padding:0 15px;margin:9px 0;background:var(--panel);border:1px solid var(--border);border-radius:12px}
+.shell .fdAlerts .notificationSection>summary,.shell .fdAlerts>.alertPolicy>summary{padding:15px 0;color:var(--ink);font-weight:700;min-height:50px;font-size:15px;cursor:pointer}
+.shell .fdAlerts .notificationSection fieldset{min-width:0;max-width:100%;margin:8px 0 14px}
+.shell .moreSettings :is(.notificationInbox,#appearance>section,.installGuide){padding:18px;margin:18px 0}
+.shell .fdAlerts .alertTypeChoices label{min-height:44px}
+.shell .fdAlerts :is(input[type=checkbox],input[type=radio]){accent-color:var(--fd-on)}
+.shell .fdAlerts .favoriteList{max-height:305px;overflow-y:auto}
+.shell .moreSettings :is(.installGuide,.notificationInbox,#appearance){scroll-margin-top:12px}
+.shell .fdSavedTeams{display:flex;align-items:center}
+.shell .fdHubMenu{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.shell .fdHubMenu a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 13px;font-size:14px;font-weight:700;text-decoration:none;color:var(--muted);background:var(--panel);border:1px solid var(--border);border-radius:10px}
+.shell .fdHubMenu a[aria-current=page]{color:#101c2e;background:#ffbd5e;border-color:#ffbd5e}
+.shell .fdHubMenu a:last-child{margin-left:auto;color:var(--fd-edge)}
+.shell .gameSelectors :is(input,select){min-height:44px}
+.shell .scopeTabs button,.shell .playoffMode button{min-height:44px}
+.shell .scopeTabs button[aria-pressed=true],.shell .playoffMode button[aria-pressed=true]{background:#ffbd5e;border-color:#ffbd5e;color:#0d1728}
+.shell[data-appearance] .teamHero{border-radius:16px;background:linear-gradient(114deg,var(--fd-well),var(--panel));border:1px solid var(--border);padding:18px}
+.shell .teamHero img{background:#f5f8ff;padding:6px;border-radius:16px}
+.shell .teamSections a{color:var(--fd-edge)}
+.shell .newsPilotNotice{padding:8px 14px;font-size:13px;background:var(--soft);color:var(--muted);border:1px solid var(--border)}
+.shell .newsPilotNotice summary{cursor:pointer;font-weight:700}
+.shell .fdMatch .fanTeamMark img[hidden],.shell .fanTeamMark img[hidden]{display:none}
+@media(max-width:550px){
+ .shell .moreSettings .settingsJumpLinks a{padding-inline:3px;font-size:12px}
+ .shell .fdTopics fieldset>.fdTopic{gap:9px;font-size:14px}
+ .shell .fdAlerts #portal-alerts legend{font-size:18px}
+ .shell .fdDeviceRow small,.shell .fdTopic small{font-size:12px}
+ .shell .fdAlerts .notificationSection fieldset{padding-inline:8px}
+ .shell .fdAlerts .notificationSection,.shell .fdAlerts>.alertPolicy{padding:0 10px}
+ .shell .fdAlerts .fdDeviceRow,.shell .fdAlerts button.fdFavJump{font-size:14px;gap:8px;padding:10px}
+ .shell .fdAlerts .alertTypeChoices{grid-template-columns:minmax(0,1fr)}
+ .shell .fdAlerts .alertToggle{flex-wrap:wrap}
+ .shell .fdHubMenu a{font-size:13px;padding:8px 9px}
+ .shell .fdAlerts .alertActions button{white-space:normal}
+ .shell .gamesExplorer .gameSelectors{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .shell .gamesExplorer .scopeTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:3px;gap:2px}
+ .shell .gamesExplorer .scopeTabs button{font-size:12px;white-space:normal;padding:4px 1px}
+}
+@media(max-width:360px){
+ .shell .fdHubMenu a{font-size:12px;padding:8px 7px}
+ .shell .fdHubMenu{gap:4px}
+ .shell .fdTopic>svg{display:none}
+}
+@media(forced-colors:active){
+ .shell .fdTopics fieldset>.fdTopic input[role=switch]{appearance:auto}
+ .shell .fdTopics fieldset>.fdTopic input[role=switch]:before{display:none}
+}
+
+.shell .fdRace{margin:12px 0;padding:0 14px;border-radius:12px;border:1px solid var(--border);background:var(--panel)}
+.shell .fdRace>summary{font-weight:700;cursor:pointer;padding:14px 0;color:var(--muted);font-size:14px}
+.shell .playoffIntro b{color:var(--fd-on)}
+
+/* Avoid the old full-width navigation defaults on in-page shortcuts. */
+.shell[data-appearance] nav:is(.fdQuick,.fdHubMenu,.fdDirectory,.fdSavedTeams,.settingsJumpLinks),.shell .fdHeader .desktopTrackerNav{height:auto;min-height:0;border:0;margin-top:0}
+.shell .fdSheet .fdDirectory section>div a{flex-direction:row;justify-content:flex-start}
+html body .shell .playoffContent .playoffTop12{order:1}
+.shell .fdRace>summary:after{content:"+";float:right}
+.shell .fdRace[open]>summary:after{content:"−"}
+.shell #private-game-odds{scroll-margin-top:80px}
+html body .shell .gamesExplorer>#games-heading{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.shell .gamesExplorer .snapshotLabel{font-size:13px;line-height:1.5}
+@media(max-width:680px){
+ .shell .gamesExplorer .gameSelectors .gameSearch{grid-column:auto}
+ .shell .gamesExplorer .gameSelectors :is(input,select){min-width:0;padding-inline:8px;font-size:16px}
+ .shell .gamesExplorer .gameSelectors{gap:8px}
+ .shell .gamesExplorer .scopeTabs{margin-top:0}
+}

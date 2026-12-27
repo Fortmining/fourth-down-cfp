@@ -1,0 +1,79 @@
+.fdPrograms,.fdHub{
+ --dir-title:"Barlow Condensed","Avenir Next Condensed",sans-serif;
+ --dir-panel:#0e1728;--dir-muted:#a9bad3;--dir-line:#273650;--dir-fill:#152038;
+ min-width:0;
+}
+[data-appearance=light] :is(.fdHub,.fdPrograms){
+ --dir-panel:#fff;--dir-muted:#52647e;--dir-line:#c8d6e8;--dir-fill:#e6eef9
+}
+.fanApp main:has(.fdHub,.fdPrograms)>.pageHeading{margin:0 0 15px;max-width:none;border:0;padding:20px 0 0}
+.fanApp main:has(.fdHub,.fdPrograms)>.pageHeading h1,.fanApp .fdPrograms :is(h2,h3),.fanApp .fdHub .programHero h2{
+ font:700 34px/1.04 var(--dir-title,"Barlow Condensed",sans-serif);text-transform:uppercase;letter-spacing:.005em;margin:0
+}
+.fanApp main:has(.fdHub,.fdPrograms)>.pageHeading .eyebrow{display:none}
+.fanApp main:has(.fdHub,.fdPrograms)>.pageHeading p:not(.eyebrow){font-size:14px;margin:7px 0 0;line-height:1.4}
+.fdScope{display:flex;max-width:460px;padding:4px;border:1px solid var(--dir-line);border-radius:11px;background:var(--dir-panel);margin:12px 0 22px}
+.fdScope button{flex:1;min-height:40px;border:0;border-radius:8px;font:700 16px var(--dir-title);text-transform:uppercase;background:none;color:var(--dir-muted)}
+.fdScope button[aria-pressed=true]{background:linear-gradient(170deg,#b06117,#874110 80%);box-shadow:inset 0 1px 0 #ffc681;color:#fff6db}
+.fdPickerTitle{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:15px 0 10px}
+.fanApp .fdPrograms h2{font-size:23px}
+.fdPickerTitle span{font-size:12px;color:var(--dir-muted)}
+.fdFind{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,26%);align-items:center;gap:7px}
+.fdFind label{position:relative}
+.fdFind svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--dir-muted)}
+.fanApp .fdPrograms .fdFind :is(input,select){display:block;height:46px;width:100%;min-width:0;padding:0 8px;border-radius:9px;border:1px solid var(--dir-line);background:var(--dir-fill);color:var(--ink);font-size:16px}
+.fanApp .fdPrograms .fdFind input{padding-left:38px}
+.fanApp .fdPrograms .fdFind input::placeholder{color:var(--dir-muted);opacity:1}
+.fanApp .fdPrograms .fdFind select{font:700 15px var(--dir-title)}
+.fanApp .fdPrograms .fdLeague{padding:0;margin:22px 0;background:none;border:0;min-width:0}
+.fanApp .fdLeague h3{display:flex;align-items:center;gap:10px;font-size:21px;margin-bottom:10px}
+.fdLeague h3:after{content:"";height:1px;background:var(--dir-line);flex:1}
+.fanApp .fdLeague .fdTiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:9px}
+.fanApp .fdTiles .fdTile,.fanApp .fdLeague .teamDirectory article{
+ background:linear-gradient(108deg,color-mix(in srgb,var(--school) 22%,var(--dir-panel)),var(--dir-panel) 48%);
+ border:1px solid var(--dir-line);border-left:3px solid var(--school);border-radius:11px;overflow:hidden;box-shadow:none;margin:0
+}
+.fanApp .fdLeague .teamDirectory article{display:block;padding:0;min-width:0}
+.fanApp .fdLeague .teamDirectory .fdTile{border:0;border-radius:0;background:none}
+.fanApp .fdTiles .fdTile{display:flex;align-items:center;justify-content:flex-start;gap:12px;min-width:0;min-height:70px;padding:9px 11px;text-align:left;color:var(--ink);height:auto;width:100%}
+.fanApp .fdTiles .fdTile:is(:hover,:focus-visible){background:color-mix(in srgb,var(--school) 35%,var(--dir-panel));border-color:var(--school)}
+.fanApp .fdTiles .fdTile:active{background:var(--school);color:white}
+.fanApp .fdTile .fanTeamMark,.fanApp .fdTile .fanTeamMark img{width:42px;height:42px;object-fit:contain;background:transparent;padding:0}
+.fanApp .fdTile .fanTeamMark{flex:0 0 42px;color:var(--ink);font:700 24px var(--dir-title)}
+.fanApp .fdTile .fanTeamMark:has(img:not([hidden])){font-size:0}
+.fanApp .fdTile .fanTeamMark img{filter:drop-shadow(0 0 1px #fff9)}
+.fanApp .fdTile b{display:block;overflow-wrap:anywhere;font:700 19px/1.08 var(--dir-title);text-transform:uppercase;letter-spacing:.005em}
+.fanApp .fdTile small{display:block;font-size:12px;font-weight:500;line-height:1.25;color:var(--dir-muted);margin-top:3px}
+.fanApp .fdLeague .teamDirectory article nav{min-height:0;height:auto;border:0;border-top:1px solid var(--dir-line);padding:0 6px;display:flex;justify-content:space-around;gap:4px;flex-wrap:wrap;margin:0}
+.fanApp .fdLeague .teamDirectory article nav a{background:none;border:none;color:var(--ink);font-size:12px;padding:3px;display:inline-flex;align-items:center;min-height:40px}
+.fanApp .fdHub .programHero h2{font-size:25px}
+.fanApp .fdHub .programHero>div{flex:1;min-width:0}
+.fanApp main:has(.fdHub.portalProgram)>.pageHeading{display:none}
+.fanApp .fdHub.portalProgram{margin-top:15px}
+.fanApp .fdHub .programHero{position:static;background:none;min-height:0;overflow:visible}
+.fanApp .fdHub .programHero .fanTeamMark:has(img:not([hidden])){font-size:0}
+@media(max-width:700px){
+ .fanApp .fdLeague .fdTiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .fanApp .fdTiles .fdTile{gap:8px;padding:8px;min-height:62px}
+ .fanApp .fdTile .fanTeamMark,.fanApp .fdTile .fanTeamMark img{width:34px;height:34px;flex-basis:34px}
+ .fanApp .fdTile b{font-size:17px}
+ .fanApp .fdTile small{font-size:11px}
+ .fanApp .fdHub .programHero h2{font-size:21px}
+ .fdFind{grid-template-columns:minmax(0,1fr) 122px}
+ .fanApp .fdLeague .teamDirectory article nav a{font-size:11px;min-height:34px}
+ .fanApp .fdLeague .teamDirectory article nav a:first-child{display:none}
+ .fanApp:has(.fdPrograms){padding-inline:12px}
+}
+@media(max-width:365px){
+ .fanApp .fdTiles .fdTile{gap:6px;padding:6px}
+ .fanApp .fdTile b{font-size:15px}
+ .fanApp .fdTile .fanTeamMark,.fanApp .fdTile .fanTeamMark img{width:28px;height:28px;flex-basis:28px}
+ .fdFind{grid-template-columns:minmax(0,1fr) 105px}
+ .fanApp .fdPrograms .fdFind input{padding-left:28px}
+ .fdFind svg{left:7px;width:14px}
+}
+
+.fdHub .fdMatches{background:var(--dir-panel);border:1px solid var(--dir-line);border-radius:12px;padding:6px 12px;margin-block:12px}
+.fdHub .fdMatches summary{padding:10px 0;cursor:pointer;font-weight:700}
+.fdHub .fdMatches button{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px;width:100%;padding:12px 0;border:0;border-top:1px solid var(--dir-line);color:var(--ink);background:none;font-size:14px;text-align:left}
+.fdHub .fdMatches span{font-size:12px;color:var(--dir-muted)}

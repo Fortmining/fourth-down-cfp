@@ -1,0 +1,22 @@
+[Unit]
+Description=Daily CFBD health report
+
+[Service]
+Type=oneshot
+User=pulse-cfbd
+Group=pulse-cfbd
+SupplementaryGroups=pulse-cfbd-read
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 /opt/fourth-down/ops/proxmox/pulse_cfbd_monitor.py --report
+TimeoutStartSec=2min
+StateDirectory=pulse-cfbd-monitor
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+# SQLite WAL readers need the shared-memory file beside the database.
+ReadWritePaths=/var/lib/pulse-cfbd
+InaccessiblePaths=/etc/pulse-cfbd /etc/pulse-cfbd-read
+PrivateNetwork=yes
