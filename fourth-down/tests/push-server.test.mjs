@@ -68,7 +68,7 @@ function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[],source
  const kickoffDiagnostics=load('app/lib/kickoff-diagnostics.ts');
  const pulseLoader=sourcePacket ? load('app/lib/pulse-news-dispatch.ts',{
   'next/server':{after:task=>afterTasks.push(task)}, './push-store':store,
-  './cfbd-http-reader':{}, './news-pulse-service':{newsPacket:sourcePacket},
+  './portal-stream-service':{refreshPortal:async()=>null}, './cfbd-http-reader':{}, './news-pulse-service':{newsPacket:sourcePacket},
   './pulse-news-alerts':pulseClassifier, './sec-availability':{hasSecAvailability:()=>false},
  }) : {loadPulseNewsAlerts:async()=>pulseNewsEvents};
  const dispatcher=load('app/api/alerts/dispatch/route.ts',{'../../../lib/pulse-news-dispatch':pulseLoader,'../../../lib/playoff/resume-production':{publishReleasedResumes:async(...args)=>resumePublisher(...args)},'../../../lib/kickoff-diagnostics':kickoffDiagnostics,'../../../lib/live-feed':{loadLiveFeed:async options=>{assert.equal(options?.forAlerts,true);if(options.resumeCapture)options.resumeCapture.batch={controlled:true};return feedError?json({error:'Fixture outage'},{status:503}):json(feed);}},'../../../data/confirmed-developments.json':news, 'web-push':{setVapidDetails(){},async sendNotification(s,payload,options){sent.push({s,payload:JSON.parse(payload),options});if(sendError)throw sendError;return {statusCode:201};}}});
@@ -121,7 +121,8 @@ test('changing one category preserves activation time and choices in the other',
 
 test('test delivery requires subscription capability; only a single-use worker receipt verifies delivery',async()=>{
  const h=harness();await run(h);const p=alerts.defaultAlertPreferences();p.breaking.enabled=true;p.breaking.ap=true;
- const cap=await(await h.subscription.POST(request({action:'create',subscription:endpoint,preferences:p}))).json();
+ const {id,token}=await(await h.subscription.POST(request({action:'create',subscription:endpoint,preferences:p}))).json();
+ const cap={id,token};
  assert.equal((await h.testDelivery.POST(request({...cap,token:'0'.repeat(64)}))).status,403);
  assert.equal((await h.testDelivery.POST(request(cap))).status,200);
  assert.equal(h.sent.length,1);assert.equal(h.sent[0].payload.test,true);
@@ -407,7 +408,7 @@ test('Tennessee permanent-favorite pipeline sends each opted-in game type withou
   const record=await h.store.loadSubscription(cap.id);record.kickoffAccess.favorites['2633']=now-86400000;record.kickoffAccess.favoriteEnabledAt=now-86400000;h.hashes.get(h.store.SUBS).set(cap.id,JSON.stringify(record));
   const live={...base,status:'in',providerStatus:'STATUS_IN_PROGRESS',period:type==='kickoff'?1:type==='close'?4:2,clock:type==='kickoff'?899.95:type==='close'?299:480};
   const next=type==='final'?{...live,status:'post',providerStatus:'STATUS_FINAL',completed:true}:type==='halftime'?{...live,providerStatus:'STATUS_HALFTIME',clock:0}:type==='scoring'?{...live,teams:[{...teams[0],score:'7'},teams[1]]}:live;
-  h.commands.length=0;h.setFeed(snapshot([next],[],10));assert.equal((await run(h)).status,200,type);printCommandCount(type,h);assert.equal(h.sent.length,1,type);assert.deepEqual(h.sent[0].payload.types,[type]);assert.equal(h.sent[0].options.urgency,type==='kickoff'?'high':'normal');assert.ok(h.sent[0].options.TTL>0&&h.sent[0].options.TTL<=300);
+  h.commands.length=0;h.setFeed(snapshot([next],[],10));assert.equal((await run(h)).status,200,type);printCommandCount(type,h);assert.equal(h.sent.length,1,type);assert.deepEqual(h.sent[0].payload.types,[type]);assert.equal(h.sent[0].options.urgency,type==='close'?'normal':'high');assert.ok(h.sent[0].options.TTL>0&&h.sent[0].options.TTL<=300);
   const saved=await h.store.loadSubscription(cap.id);assert.equal(saved.preferences.following.enabled,false);assert.equal(saved.preferences.following.items.length,0);
   const attempt=h.lists.get(`fd:v083:game-delivery:${cap.id}:401856731`).map(JSON.parse).find(e=>e.kind==='provider-send-attempt');assert.deepEqual(attempt.favoriteTeamIds,['2633']);assert.equal(attempt.myTeams.enabled,true);
  }

@@ -185,7 +185,24 @@ async function dispatch(request:Request,observed?:(feed:AlertFeed)=>void) {
       const event={id:'game:'+g.id+':score:probe',types:['scoring' as const],teamIds:g.teams.map(t=>t.id),title:'',body:'',url:'',observedAt,expiresAt:observedAt+300000};
       return [g.id,selectedEvent({...event,types:['kickoff']},record.preferences),selectedEvent(event,record.preferences),notificationEligibility(event,record).types.length>0];
      });
-     console.info('Game choices [game,kickoff,score,eligible]',JSON.stringify(choices));
+     if(choices.some(row=>row[1]||row[2])){
+      console.info('Game choices [game,kickoff,score,eligible]',JSON.stringify(choices));
+      if(process.env.VERCEL_ENV==='production'&&!observed&&typeof after==='function'){
+       const subscriptionId=record.id;
+       after(async()=>{
+        try{
+         for(const [game,kickoff,score] of choices){
+          if(!kickoff&&!score)continue;
+          if(!await redis('SET','fd:v1:trace:'+subscriptionId+':'+game,'1','NX','EX',21600))continue;
+          const history:string[]=await redis('LRANGE','fd:v06:audit:'+subscriptionId,0,199);
+          const trace=history.map(line=>JSON.parse(line)).filter(x=>x.eventId?.startsWith('game:'+game+':')).slice(0,24)
+           .map(x=>[x.at,x.eventId,x.kind,x.outcome,x.status,x.eligibility?.decisions?.map((d:{type:string;selected:boolean;activationPassed:boolean})=>[d.type,d.selected,d.activationPassed])]);
+          console.info('Recent game delivery history',JSON.stringify(trace));
+         }
+        }catch{console.warn('Game history unavailable');}
+       });
+      }
+     }
     }
     if(!record.pulseNewsReady){
      // Authenticated receipts/reports from these shipped builds prove this device
