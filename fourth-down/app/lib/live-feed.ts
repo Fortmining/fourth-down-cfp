@@ -20,6 +20,25 @@ async function get(path: string, fresh = false, trace?: SourceFetchTrace) {
   if(trace){trace.bodyParsedAt=new Date().toISOString();trace.ok=true;}
   return value;
 }
+// Poll only the primary board between scheduled checks. This signal cannot
+// itself produce a push. Dispatch re-fetches and validates a complete snapshot.
+export async function changedGameIds(games:import('./alerts').AlertGame[]):Promise<string[]> {
+  const board=await get("scoreboard?groups=80&limit=150",true);
+  return games.filter(game=>{
+    const event=board.events.find((item:{id:string})=>item.id===game.id);
+    if(!event?.status?.type)return false;
+    const {type,period,clock}=event.status;
+    if(type.state!==game.status||type.name!==game.providerStatus||type.completed===true&&!game.completed)return true;
+    if(type.state!=='in')return false;
+    if(period!==game.period||period===4&&clock<=300&&(game.clock??0)>300)return true;
+    if(period===1&&game.clock===900&&clock<900)return true;
+    return game.teams.some(team=>{
+      const next=event.competitions?.[0]?.competitors?.find((t:{team?:{id:string}})=>t.team?.id===team.id);
+      return next?.score!=null&&String(next.score)!==team.score;
+    });
+  }).map(game=>game.id);
+}
+
 // Only internal dispatch opts in; public requests cannot disable website caching.
 export async function loadLiveFeed({forAlerts=false,resumeCapture}:{forAlerts?:boolean;resumeCapture?:{batch?:CapturedResumeBatch}} = {}) {
   // Opt-in in-process capture only. No production caller enables this yet; it

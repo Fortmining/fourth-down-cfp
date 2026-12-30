@@ -5,10 +5,10 @@ import {recoverRankings,personalizeCfpEdition} from '../../../lib/ranking-recove
 import {derivePulse,pulseBudgetAllows,nationalSelected,type PulseBudget} from '../../../lib/pulse';
 import {recordNotification} from '../../../lib/notification-history';
 import {outlookSnapshot,compareOutlooks} from '../../../lib/outlook-snapshots';
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { randomBytes } from 'node:crypto';
 import webpush from 'web-push';
-import {loadLiveFeed} from '../../../lib/live-feed';
+import {loadLiveFeed,changedGameIds} from '../../../lib/live-feed';
 import { alertFeedGate,deriveAlertEvents,selectedEvent,hasAlerts,remainingFollows,type AlertFeed,type ConfirmedDevelopment } from '../../../lib/alerts';
 import { appendDeliveryAudit,appendKickoffAudit,appendSchedulerAudit,cronAuthorized,loadSubscription,pushConfigured,redis,SUBS,tokenHash,type SavedSubscription } from '../../../lib/push-store';
 import {kickoffFeedObservations,kickoffObservations,notificationEligibility} from '../../../lib/kickoff-diagnostics';
@@ -16,8 +16,36 @@ import {deriveGameAlerts,gameAlertRate} from '../../../lib/game-alerts';
 import {recoverKickoffs} from '../../../lib/kickoff-recovery';
 import developments from '../../../data/confirmed-developments.json';
 export const dynamic='force-dynamic';
-export const maxDuration=60;
+export const maxDuration=300;
 export async function GET(request:Request) {
+ return dispatch(request);
+}
+
+// Stay within one scheduler interval. Never hold the dispatch lock while
+// sleeping or start a second watcher from a follow-up check.
+async function watchGames(request:Request,started:number,games:AlertFeed['games']){
+ let checks=0,errors=0;
+ for(let tick=1;tick<=11&&games.length;tick++){
+  const wait=started+tick*20000-Date.now();
+  if(wait<0)continue;
+  await new Promise(resolve=>setTimeout(resolve,wait));
+  if(Date.now()-started>225000)break;
+  try{
+   const ids=await changedGameIds(games);
+   checks++;
+   if(!ids.length)continue;
+   console.info('Game transition',JSON.stringify({ids,tick}));
+   const response=await dispatch(request,feed=>{
+    const next=feed.games.filter(g=>games.some(prev=>prev.id===g.id)&&g.status!=='post');
+    if(feed.scoreboardAvailable)games=next;
+   });
+   if(!response.ok)errors++;
+  }catch{errors++;}
+ }
+ console.info('Game watch complete',JSON.stringify({checks,errors}));
+}
+
+async function dispatch(request:Request,observed?:(feed:AlertFeed)=>void) {
  const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
  if(!cronAuthorized(request))return json({error:'Not authorized'},401);
  if(!pushConfigured())return json({error:'Push configuration incomplete'},503);
@@ -138,6 +166,8 @@ export async function GET(request:Request) {
    }
    pulseReadinessAudited=true;
   }catch{auditHealthy=false;}
+  const watched=new Set<string>();
+  const nearby=feed.games.filter(g=>g.status==='in'||(g.status==='pre'&&Date.parse(g.date)<=startedAt+240000&&Date.parse(g.date)>startedAt-3600000));
   const liveGames=feed.games.filter(g=>g.status==='in');
   if(liveGames.length)console.info('Live dispatch',JSON.stringify({runId,gap:context.pollGapMs,gate:gameAlerts?.gate,games:liveGames.map(g=>[g.id,g.period,g.clock,...g.teams.map(t=>t.score)]),events:events.filter(e=>e.id.startsWith('game:')).map(e=>e.id)}));
   stage='deliver-events';let cursor='0';let scanned=0;
@@ -145,6 +175,11 @@ export async function GET(request:Request) {
    const [next,items]=await redis('HSCAN',SUBS,cursor,'COUNT',100);cursor=next;
    for(let i=0;i<items.length;i+=2){
     let record=JSON.parse(items[i+1]) as SavedSubscription;scanned++;
+    if(!observed)for(const g of nearby){
+     const p=record.preferences;
+     if((p.myTeams.enabled&&p.favorites.some(f=>g.teams.some(t=>t.id===f.id)))||
+        (p.following?.enabled&&p.following.items.some(f=>f.expiresAt>observedAt&&(f.duration==='game'?f.gameId===g.id:g.teams.some(t=>t.id===f.id)))))watched.add(g.id);
+    }
     if(liveGames.length){
      const choices=liveGames.map(g=>{
       const event={id:'game:'+g.id+':score:probe',types:['scoring' as const],teamIds:g.teams.map(t=>t.id),title:'',body:'',url:'',observedAt,expiresAt:observedAt+300000};
@@ -265,6 +300,12 @@ export async function GET(request:Request) {
   let resumeSync:unknown;
   if(resumeCapture){try{const {publishReleasedResumes}=await import('../../../lib/playoff/resume-production');resumeSync=await publishReleasedResumes(resumeCapture.batch,previousRun?.resumeSync,startedAt);}catch{resumeSync={status:'failed',at:Date.now()};}}
   await redis('SET','fd:v05:last-check',JSON.stringify({at:new Date().toISOString(),runId,sent,failed,pulseNews:newsSummary,pulseReadinessAudited,pendingPushes:pendingPushes.slice(-50),deliveryHealth,retryEvents:retryEvents.slice(0,50),backgroundTests,events:events.length,diagnosticsHealthy:auditHealthy,...(resumeCapture?{resumeSync}:{})}),'EX',86400);
+  if(observed)observed(feed);
+  else if(process.env.VERCEL_ENV==='production'&&watched.size&&typeof after==='function'){
+   const targets=nearby.filter(g=>watched.has(g.id));
+   console.info('Game watch started',JSON.stringify({ids:[...watched]}));
+   after(()=>watchGames(request,startedAt,targets));
+  }
   return json({sent,failed,backgroundTests,events:events.length,baseline:!previous},failed||backgroundTests.failed?502:200);
  }catch{await schedulerAudit({kind:'run-failed',stage,durationMs:Date.now()-startedAt});return json({error:'Background check did not complete. No unverified alerts were issued.'},503);}
  finally{if(locked)try{await redis('EVAL',"if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end",1,lock,owner);}catch{}}
