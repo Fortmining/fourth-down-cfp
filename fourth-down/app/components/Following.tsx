@@ -3,7 +3,7 @@ import Link from 'next/link';
 import {registrationStatus,verifyFollowRegistration} from '../lib/follow-registration';
 import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {CHANGED,readPreferences,saveFollowing,syncFollowing,cleanFinishedFollows} from '../lib/following-client';
-import {confirmedFinal,type TemporaryFollow} from '../lib/alerts';
+import {followChoices,confirmedFinal,type TemporaryFollow} from '../lib/alerts';
 import FollowDialog from './FollowDialog';
 import {displayRecord,type CurrentRecord} from '../lib/playoff/record-view';
 import {retryableFollowSave} from '../lib/fan-view';
@@ -14,11 +14,11 @@ const RECENT='fourth-down-recent-watchlist-v1';
 // re-add an old final on every refresh. The feed-start bound is only 36 hours.
 type Recent={game:WatchGame;observedAt:number};
 function readRecent():Recent[]{try{const v=JSON.parse(localStorage.getItem(RECENT)||'[]');return Array.isArray(v)?v.filter(r=>r&&r.game&&confirmedFinal(r.game)&&Number.isFinite(r.observedAt)&&r.observedAt<=Date.now()&&Date.now()-r.observedAt<48*3600000).slice(-40):[];}catch{return [];}}
-const emptySnapshot={items:[] as TemporaryFollow[],recent:[] as Recent[],ready:false};
+const emptySnapshot={enabled:false,items:[] as TemporaryFollow[],recent:[] as Recent[],ready:false};
 let snapshot=emptySnapshot;
 const subscribers=new Set<()=>void>();
 let timer:ReturnType<typeof setInterval>|undefined;
-function refreshFollowing(){snapshot={items:readPreferences().following?.items||[],recent:readRecent().filter(r=>Date.now()-r.observedAt<86400000).slice(-20),ready:true};for(const notify of subscribers)notify();}
+function refreshFollowing(){const following=readPreferences().following;snapshot={enabled:following?.enabled===true,items:following?.items||[],recent:readRecent().filter(r=>Date.now()-r.observedAt<86400000).slice(-20),ready:true};for(const notify of subscribers)notify();}
 function subscribeFollowing(notify:()=>void){
  subscribers.add(notify);
  if(subscribers.size===1){refreshFollowing();window.addEventListener(CHANGED,refreshFollowing);window.addEventListener('storage',refreshFollowing);timer=setInterval(refreshFollowing,30000);}
@@ -28,11 +28,12 @@ function useFollowing(){return useSyncExternalStore(subscribeFollowing,()=>snaps
 
 const finished=(g:WatchGame)=>confirmedFinal({...g,period:g.period??undefined,clock:g.clock??undefined});
 export function FollowButton({kind,id,name,games}:{kind:'game'|'team';id:string;name:string;games:WatchGame[]}){
- const {items,ready}=useFollowing();const [open,setOpen]=useState(false),[message,setMessage]=useState('');
+ const {items,ready,enabled}=useFollowing();const [open,setOpen]=useState(false),[message,setMessage]=useState('');
  const active=items.find(f=>f.kind===kind&&f.id===id&&f.expiresAt>Date.now()&&!games.some(g=>g.id===f.gameId&&finished(g)));
  const next=games.filter(g=>!finished(g)&&g.status!=='post'&&(kind==='game'?g.id===id:g.teams.some(t=>t.id===id))).sort((a,b)=>Date.parse(a.date)-Date.parse(b.date))[0];
  const offered=useRef(false);useEffect(()=>{const query=new URLSearchParams(location.search),at=Number(query.get('alertAt')),until=Number(query.get('inviteUntil'));if(ready&&!offered.current&&kind==='game'&&query.get('follow')==='1'&&next&&!active&&Number.isFinite(at)&&at>0&&(!query.has('inviteUntil')||(Number.isFinite(until)&&until>Date.now()))&&at<=Date.now()&&Date.now()-at<900000){offered.current=true;setOpen(true);}},[ready,kind,next,active]);
- return <div className="followControl"><button disabled={!ready||(!active&&kind==='game'&&!next)} aria-haspopup="dialog" onClick={()=>setOpen(true)}>{active?'Manage Follow':kind==='game'?'Follow Game':'Follow Team'}</button>{open&&<FollowDialog kind={kind} id={id} name={name} next={next} existing={active} onClose={()=>setOpen(false)} onSaved={setMessage}/>}<p role="status">{message}</p></div>;
+ const saved=active&&followChoices(readPreferences(),active);
+ return <div className="followControl">{saved&&<small style={{display:'block',marginBlock:'0.4rem'}}>{!enabled?'Follow alerts paused':[`Scores ${saved.scoring?'on':'off'}`,`Halftime ${saved.halftime?'on':'off'}`,`Final ${saved.final?'on':'off'}`].join(' · ')}</small>}<button disabled={!ready||(!active&&kind==='game'&&!next)} aria-haspopup="dialog" onClick={()=>setOpen(true)}>{active?'Manage Follow':kind==='game'?'Follow Game':'Follow Team'}</button>{open&&<FollowDialog kind={kind} id={id} name={name} next={next} existing={active} onClose={()=>setOpen(false)} onSaved={setMessage}/>}<p role="status">{message}</p></div>;
 }
 
 export default function Following({games,manage=false,currentRecords}:{games:WatchGame[];manage?:boolean;currentRecords?:Record<string,CurrentRecord>}){
