@@ -753,7 +753,7 @@ test('watched game sends changes between external runs without recursive watcher
  }});
  const g={...match('in'),date:new Date(Date.now()-3600000).toISOString(),period:2,clock:500,teams:[{id:'1',name:'One',score:'0'},{id:'2',name:'Two',score:'7'}]};
  const p=alerts.defaultAlertPreferences();p.favorites=[{id:'1',name:'One'}];p.myTeams={enabled:true,kickoff:true,final:true};p.gameAlerts.favorites.scoring=true;
- await subscribe(h,p,'live-watch');
+ await run(h);await subscribe(h,p,'live-watch');
  h.setFeed(snapshot([g],[],10));await run(h);
  const tasks=h.afterTasks.splice(0);
  for(const task of tasks)await task();

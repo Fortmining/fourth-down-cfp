@@ -188,15 +188,21 @@ async function dispatch(request:Request,observed?:(feed:AlertFeed)=>void) {
      if(choices.some(row=>row[1]||row[2])){
       console.info('Game choices [game,kickoff,score,eligible]',JSON.stringify(choices));
       if(process.env.VERCEL_ENV==='production'&&!observed&&typeof after==='function'){
-       const subscriptionId=record.id;
+       const subscriptionId=record.id; // Keep identifiers out of logs.
        after(async()=>{
         try{
          for(const [game,kickoff,score] of choices){
           if(!kickoff&&!score)continue;
-          if(!await redis('SET','fd:v1:trace:'+subscriptionId+':'+game,'1','NX','EX',21600))continue;
+          if(!await redis('SET','fd:v2:trace:'+subscriptionId+':'+game,'1','NX','EX',21600))continue;
           const history:string[]=await redis('LRANGE','fd:v06:audit:'+subscriptionId,0,199);
           const trace=history.map(line=>JSON.parse(line)).filter(x=>x.eventId?.startsWith('game:'+game+':')).slice(0,24)
            .map(x=>[x.at,x.eventId,x.kind,x.outcome,x.status,x.eligibility?.decisions?.map((d:{type:string;selected:boolean;activationPassed:boolean})=>[d.type,d.selected,d.activationPassed])]);
+          const priorScores=history.map(line=>JSON.parse(line)).filter(x=>x.kind==='event-filtered'&&x.eventId?.startsWith('game:'+game+':score:')).slice(0,6);
+          for(const x of priorScores){
+           const teams=feed.games.find(g=>g.id===game)?.teams.map(t=>t.id)??[];
+           const matches=(x.following?.items??[]).filter((f:{duration:string;gameId?:string;id:string})=>f.duration==='game'?f.gameId===game:teams.includes(f.id));
+           console.info('Score filter evidence',JSON.stringify({event:x.eventId,at:x.eventObservedAt,saved:x.settingsSavedAt,enabled:x.following?.enabled,defaultScore:x.gameAlerts?.following?.scoring,favoriteScore:x.gameAlerts?.favorites?.scoring,favoriteMatch:x.favoriteTeamIds?.length,scopeSince:x.gameAccess?.['following:scoring'],matches:matches.map((f:import('../../../lib/alerts').TemporaryFollow)=>[f.kind,f.alerts?.scoring,f.createdAt,f.expiresAt,x.kickoffAccess?.follows?.[f.kind+':'+f.id],x.kickoffAccess?.followTypes?.[f.kind+':'+f.id+':scoring']])}));
+          }
           console.info('Recent game delivery history',JSON.stringify(trace));
          }
         }catch{console.warn('Game history unavailable');}
