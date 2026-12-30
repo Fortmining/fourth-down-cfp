@@ -17,7 +17,7 @@ import * as gameAlerts from '../app/lib/game-alerts.ts';
 import * as recovery from '../app/lib/kickoff-recovery.ts';
 const require=createRequire(import.meta.url);
 const env={UPSTASH_REDIS_REST_URL:'https://test-redis.invalid',UPSTASH_REDIS_REST_TOKEN:'test-only',VAPID_PUBLIC_KEY:'test',VAPID_PRIVATE_KEY:'test',VAPID_SUBJECT:'https://fourth-down-cfp.vercel.app',CRON_SECRET:'test-secret'};
-function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[],sourcePacket,previewEnv}={}) {
+function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[],sourcePacket,previewEnv,watchBoard}={}) {
  let sendError=null,auditError=false,feedError=false;const news=[];
  const afterTasks=[];
  const values=new Map(),hashes=new Map(),lists=new Map();const sent=[], commands=[];
@@ -54,7 +54,7 @@ function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[],source
  }
  function load(path,mapping={}){
   const exports={};const source=ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
-  vm.runInNewContext(source,{exports,process:{env:{...env,...previewEnv,...(sourcePacket?{VERCEL_ENV:"production"}:{}),...(releaseEnabled?{FOURTH_DOWN_RESUME_RELEASE:"confirmed-2026-v1"}:{})}},Buffer,URL,Request,Response,AbortSignal,Date,console,
+  vm.runInNewContext(source,{exports,process:{env:{...env,...previewEnv,...(sourcePacket?{VERCEL_ENV:"production"}:{}),...(releaseEnabled?{FOURTH_DOWN_RESUME_RELEASE:"confirmed-2026-v1"}:{})}},Buffer,URL,Request,Response,AbortSignal,Date,console,setTimeout:callback=>callback(),
    fetch:async(_url,options)=>json({result:command(JSON.parse(options.body))}),
    require:name=>mapping[name]??(name.includes('push-delivery-policy')?pushPolicy:name.endsWith('/pulse-news-preferences')?pulseNewsPreferences:name.endsWith('/pulse-news-dispatch')?{loadPulseNewsAlerts:async()=>pulseNewsEvents}:name.includes('worker-diagnostics')?workerDiagnostics:name.includes('ranking-recovery')?rankingRecovery:name.includes('outlook-snapshots')?outlook:name.includes('notification-history')?history:name.includes('lib/pulse')?pulse:name.includes('game-alerts')?gameAlerts:name.includes('kickoff-recovery')?recovery:name.includes('lib/push-store')?store:name.includes('lib/alerts')||name==='./alerts'?alerts:name==='next/server'?{NextResponse:{json}}:require(name))});
   return exports;
@@ -71,7 +71,7 @@ function harness({resumePublisher,releaseEnabled=false,pulseNewsEvents=[],source
   './portal-stream-service':{refreshPortal:async()=>null}, './cfbd-http-reader':{}, './news-pulse-service':{newsPacket:sourcePacket},
   './pulse-news-alerts':pulseClassifier, './sec-availability':{hasSecAvailability:()=>false},
  }) : {loadPulseNewsAlerts:async()=>pulseNewsEvents};
- const dispatcher=load('app/api/alerts/dispatch/route.ts',{'../../../lib/pulse-news-dispatch':pulseLoader,'../../../lib/playoff/resume-production':{publishReleasedResumes:async(...args)=>resumePublisher(...args)},'../../../lib/kickoff-diagnostics':kickoffDiagnostics,'../../../lib/live-feed':{loadLiveFeed:async options=>{assert.equal(options?.forAlerts,true);if(options.resumeCapture)options.resumeCapture.batch={controlled:true};return feedError?json({error:'Fixture outage'},{status:503}):json(feed);}},'../../../data/confirmed-developments.json':news, 'web-push':{setVapidDetails(){},async sendNotification(s,payload,options){sent.push({s,payload:JSON.parse(payload),options});if(sendError)throw sendError;return {statusCode:201};}}});
+ const dispatcher=load('app/api/alerts/dispatch/route.ts',{...(watchBoard?{'next/server':{NextResponse:{json},after:task=>afterTasks.push(task)}}:{}),'../../../lib/pulse-news-dispatch':pulseLoader,'../../../lib/playoff/resume-production':{publishReleasedResumes:async(...args)=>resumePublisher(...args)},'../../../lib/kickoff-diagnostics':kickoffDiagnostics,'../../../lib/live-feed':{changedGameIds:watchBoard,loadLiveFeed:async options=>{assert.equal(options?.forAlerts,true);if(options.resumeCapture)options.resumeCapture.batch={controlled:true};return feedError?json({error:'Fixture outage'},{status:503}):json(feed);}},'../../../data/confirmed-developments.json':news, 'web-push':{setVapidDetails(){},async sendNotification(s,payload,options){sent.push({s,payload:JSON.parse(payload),options});if(sendError)throw sendError;return {statusCode:201};}}});
  const sender={'web-push':{setVapidDetails(){},async sendNotification(s,payload,options){sent.push({s,payload:JSON.parse(payload),options});if(sendError)throw sendError;}}};
  const testDelivery=load('app/api/alerts/test/route.ts',sender);
  const receipt=load('app/api/alerts/receipt/route.ts');
@@ -546,7 +546,7 @@ test('scheduled Pulse refresh classifies source stories, caches results and caps
   items.push({id:player.replace(' ','-'),sourceId,sourceName:sourceId,kind:'news',teamIds:['2633'],
    title:`${player} ruled out with ankle injury`,publishedAt:at,matchEvidence:[],contentEvidence:{resourceType:'article'}});
  }
- h.values.delete('fd:pulse-news:v1:check:awards-v1');
+ h.values.delete('fd:pulse-news:v1:check:portal-v2');
  await new Promise(resolve=>setTimeout(resolve,5));
  await run(h);
  assert.equal(h.sent.length,2,'fresh classifications are delivered in the same scheduler run');
@@ -701,9 +701,11 @@ test('provider Retry-After defers a retained CFP event without sending early',as
  const check=JSON.parse(h.values.get('fd:v05:last-check'));check.retryEvents[0].retryAt=Date.now()-1;h.values.set('fd:v05:last-check',JSON.stringify(check));await run(h);assert.equal(h.sent.length,2);
 });
 
-test('failed Pulse refresh records failure and permits the next scheduled recovery',async()=>{
+test('source outage is reported and recovers at the next scheduled refresh',async()=>{
  let offline=true;const h=harness({sourcePacket:async()=>{if(offline)throw Error('Source timeout');return {mode:'live',items:[],freshness:[{sourceId:'espn-ncf',status:'checked',lastSuccessAt:new Date().toISOString()}]};}});
- await run(h);assert.equal(h.afterTasks.length,0);assert.equal(JSON.parse(h.values.get('fd:pulse-news:v1:health')).status,'refresh-failed');assert.equal(h.values.has('fd:pulse-news:v1:check:awards-v1'),false);
+ await run(h);assert.equal(h.afterTasks.length,0);assert.equal(JSON.parse(h.values.get('fd:pulse-news:v1:health')).status,'source-unavailable');assert.equal(h.values.has('fd:pulse-news:v1:check:portal-v2'),true);
+ // The in-memory Redis fixture has no clock. Simulate the refresh key expiring.
+ h.values.delete('fd:pulse-news:v1:check:portal-v2');
  offline=false;await run(h);assert.equal(h.afterTasks.length,0);assert.equal(JSON.parse(h.values.get('fd:pulse-news:v1:health')).status,'ok');
 });
 
@@ -737,4 +739,24 @@ test('an explicit worker storage failure safely redelivers once, refunds only it
  let check=JSON.parse(h.values.get('fd:v05:last-check'));check.pendingPushes[0].checkAt=Date.now()+3600000;check.pendingPushes[0].status='worker-failed';check.pendingPushes[0].reported=true;h.values.set('fd:v05:last-check',JSON.stringify(check));await run(h);
  assert.equal(h.sent.length,2);assert.equal(Number(h.values.get(budget)),2);await h.receipt.POST(request({receipt:h.sent[1].payload.receipt,outcome:'displayed'}));
  check=JSON.parse(h.values.get('fd:v05:last-check'));check.pendingPushes[0].checkAt=Date.now()-1;h.values.set('fd:v05:last-check',JSON.stringify(check));await run(h);assert.equal(h.sent.length,2);assert.equal(JSON.parse(h.values.get('fd:v05:last-check')).pendingPushes.length,0);
+});
+
+test('watched game sends changes between external runs without recursive watchers or duplicate scores',async()=>{
+ let checks=0;
+ const h=harness({previewEnv:{VERCEL_ENV:'production'},watchBoard:async games=>{
+  checks++;
+  if(checks>2)return [];
+  assert.equal(games.length,1);
+  const next={...g,clock:500-checks,teams:[{...g.teams[0],score:String(3*checks)},g.teams[1]]};
+  h.setFeed(snapshot([next],[],checks*100));
+  return [g.id];
+ }});
+ const g={...match('in'),date:new Date(Date.now()-3600000).toISOString(),period:2,clock:500,teams:[{id:'1',name:'One',score:'0'},{id:'2',name:'Two',score:'7'}]};
+ const p=alerts.defaultAlertPreferences();p.favorites=[{id:'1',name:'One'}];p.myTeams={enabled:true,kickoff:true,final:true};p.gameAlerts.favorites.scoring=true;
+ await subscribe(h,p,'live-watch');
+ h.setFeed(snapshot([g],[],10));await run(h);
+ const tasks=h.afterTasks.splice(0);
+ for(const task of tasks)await task();
+ assert.equal(checks,11);assert.equal(h.afterTasks.length,0);
+ assert.deepEqual(h.sent.map(s=>s.payload.id),['game:123:score:1-3:2-7','game:123:score:1-6:2-7']);
 });
