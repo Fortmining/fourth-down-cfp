@@ -25,7 +25,8 @@ export async function GET(request:Request) {
  const lock='fd:v05:dispatch-lock';let locked=false;
  const startedAt=Date.now(),runId=owner.slice(0,12);let stage='acquire-lock',auditHealthy=true;
  const schedulerAudit=async(entry:Record<string,unknown>)=>{if(!await appendSchedulerAudit({runId,startedAt,...entry}))auditHealthy=false;};
- const deliveryAudit=async(id:string,entry:Record<string,unknown>)=>{const ok=await appendDeliveryAudit(id,entry);if(!ok)auditHealthy=false;return ok;};
+ const deliveryAudit=async(id:string,entry:Record<string,unknown>)=>{if(typeof entry.eventId==='string'&&/^game:\d+:/.test(entry.eventId))console.info('Game delivery',JSON.stringify({runId,event:entry.eventId,kind:entry.kind,status:entry.status,types:entry.types}));
+ const ok=await appendDeliveryAudit(id,entry);if(!ok)auditHealthy=false;return ok;};
  try {
   locked=!!await redis('SET',lock,owner,'NX','EX',120);if(!locked){await schedulerAudit({kind:'run-skipped',reason:'dispatch-lock-held'});return json({skipped:'Already running'});}
   webpush.setVapidDetails(process.env.VAPID_SUBJECT!,process.env.VAPID_PUBLIC_KEY!,process.env.VAPID_PRIVATE_KEY!);
@@ -137,11 +138,20 @@ export async function GET(request:Request) {
    }
    pulseReadinessAudited=true;
   }catch{auditHealthy=false;}
+  const liveGames=feed.games.filter(g=>g.status==='in');
+  if(liveGames.length)console.info('Live dispatch',JSON.stringify({runId,gap:context.pollGapMs,gate:gameAlerts?.gate,games:liveGames.map(g=>[g.id,g.period,g.clock,...g.teams.map(t=>t.score)]),events:events.filter(e=>e.id.startsWith('game:')).map(e=>e.id)}));
   stage='deliver-events';let cursor='0';let scanned=0;
   do {
    const [next,items]=await redis('HSCAN',SUBS,cursor,'COUNT',100);cursor=next;
    for(let i=0;i<items.length;i+=2){
-    let record=JSON.parse(items[i+1]) as SavedSubscription;scanned++;const deliveredGames=new Set<string>();
+    let record=JSON.parse(items[i+1]) as SavedSubscription;scanned++;
+    if(liveGames.length){
+     const choices=liveGames.map(g=>{
+      const event={id:'game:'+g.id+':score:probe',types:['scoring' as const],teamIds:g.teams.map(t=>t.id),title:'',body:'',url:'',observedAt,expiresAt:observedAt+300000};
+      return [g.id,selectedEvent({...event,types:['kickoff']},record.preferences),selectedEvent(event,record.preferences),notificationEligibility(event,record).types.length>0];
+     });
+     console.info('Game choices [game,kickoff,score,eligible]',JSON.stringify(choices));
+    }
     if(!record.pulseNewsReady){
      // Authenticated receipts/reports from these shipped builds prove this device
      // runs the same news-capable selection code, without changing its preferences.
@@ -182,10 +192,9 @@ export async function GET(request:Request) {
       try{const raw=await redis('GET',pulseBudgetKey);pulseBudget=raw?JSON.parse(raw):[];if(!current.preferences.pulse||!pulseBudgetAllows(types,/^game:(\d+):/.exec(event.id)?.[1],current.preferences.pulse,pulseBudget,Date.now())){await deliveryAudit(current.id,{kind:'pulse-rate-limited',runId,eventId:event.id});continue;}}
       catch{await deliveryAudit(current.id,{kind:'pulse-budget-unavailable',runId,eventId:event.id});continue;}
      }
-     const optionalLive=types.some(t=>['halftime','close','upsetWatch','scoring'].includes(t));
+     const optionalLive=types.some(t=>['halftime','close','upsetWatch'].includes(t));
      const gameKey=/^game:(\d+):/.exec(event.id)?.[1];const recentKey=`fd:v07:last-live:${deliveryId}:${gameKey}`;
      const budgetKey=`fd:v07:live-budget:${deliveryId}`;
-     if(types.includes('scoring')&&gameKey&&deliveredGames.has(gameKey)){await deliveryAudit(current.id,{kind:'coalesced-with-game-alert',runId,eventId:event.id});continue;}
      if(optionalLive){
       const last=Number(await redis('GET',recentKey)||0),rawBudget=await redis('GET',budgetKey);const budget=(rawBudget?JSON.parse(rawBudget):[]) as number[];
       if((gameAlertRate({...event,types})>0&&Date.now()-last<gameAlertRate({...event,types}))||budget.filter(at=>at>Date.now()-900000).length>=6){await deliveryAudit(current.id,{kind:'rate-limited',runId,eventId:event.id,types});continue;}
@@ -212,7 +221,7 @@ export async function GET(request:Request) {
       const payload={...personalized,title,types,receipt};
       try{await recordNotification(deliveryId,payload);}catch{auditHealthy=false;await deliveryAudit(current.id,{kind:'history-unavailable',eventId:event.id,runId});}
       await deliveryAudit(current.id,{kind:'provider-send-attempt',scoreboardSource:feed.sourceFetch?.scoreboard??null,eventId:event.id,runId,types,ttl,urgency,expiresAt:effective.expiresAt??null,favoriteTeamIds:current.preferences.favorites.filter(t=>event.teamIds.includes(t.id)).map(t=>t.id),myTeams:current.preferences.myTeams,favoriteChoices:current.preferences.gameAlerts?.favorites});
-      const providerResponse=await webpush.sendNotification(current.subscription,JSON.stringify(payload),{TTL:ttl,urgency,timeout:5000});sent++;if(isNews)newsSummary.sent++;if(gameKey)deliveredGames.add(gameKey);deliveryStage='acceptance-storage';
+      const providerResponse=await webpush.sendNotification(current.subscription,JSON.stringify(payload),{TTL:ttl,urgency,timeout:5000});sent++;if(isNews)newsSummary.sent++;deliveryStage='acceptance-storage';
       pendingPushes.push({id:current.id,eventId:event.id,key:outcomeKey,at:Date.now(),checkAt:Date.now()+60000,expiresAt:Date.now()+Math.max(ttl*1000,3600000),event:{...effective,types,expiresAt:effective.expiresAt??Date.now()+ttl*1000}});
       await deliveryAudit(current.id,{kind:'provider-accepted',status:providerResponse?.statusCode??null,runId,settingsSavedAt:current.updatedAt,eligibility,eventId:event.id,types,eventObservedAt:event.observedAt,following:current.preferences.following});
       for(const type of types)await redis('HSET','fd:v05:accepted-types',type,JSON.stringify({eventId:event.id,at:new Date().toISOString()}));

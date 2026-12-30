@@ -36,7 +36,7 @@ test('only an explicit final and verified underdog winner produce Confirmed Upse
 });
 test('scoring requires an observed increase, suppresses corrections and first-load backlog, and uses score identities',()=>{
  const initial=deriveGameAlerts(null,feed(game({period:1,clock:500}),now-1000),null,now-1000);
- const scored=game({period:1,clock:480,teams:[{id:'1',name:'One',score:'31'},{id:'2',name:'Two',score:'31'}]});const r=deriveGameAlerts(null,feed(scored),initial.state,now);assert.deepEqual(r.events[0].types,['scoring']);assert.match(r.events[0].id,/score:1-31:2-31$/);assert.equal(gameAlertRate(r.events[0]),600000);
+ const scored=game({period:1,clock:480,teams:[{id:'1',name:'One',score:'31'},{id:'2',name:'Two',score:'31'}]});const r=deriveGameAlerts(null,feed(scored),initial.state,now);assert.deepEqual(r.events[0].types,['scoring']);assert.match(r.events[0].id,/score:1-31:2-31$/);assert.equal(gameAlertRate(r.events[0]),0);
  const correction=deriveGameAlerts(null,feed(game({period:1,clock:470}),now+1000),r.state,now+1000);assert.equal(correction.events.length,0);
  assert.equal(deriveGameAlerts(null,feed(scored,now+2000),correction.state,now+2000).events.length,0);assert.equal(initial.events.length,0);
 });

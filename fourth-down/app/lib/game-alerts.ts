@@ -76,7 +76,7 @@ export function extraGameEligible(e:AlertEvent,s:SavedSubscription,type:ExtraGam
  const follow=since('following')<=cutoff&&p.following?.enabled&&p.following.items.some(f=>followsType(p,f,type)&&(s.kickoffAccess?.followTypes?.[`${f.kind}:${f.id}:${type}`]??access?.follows[`${f.kind}:${f.id}`]??s.updatedAt)<=cutoff&&f.createdAt<=cutoff&&(access?.follows[`${f.kind}:${f.id}`]??s.updatedAt)<=cutoff&&f.expiresAt>now&&(f.duration==='game'?f.gameId===gameId:f.kind==='team'&&e.teamIds.includes(f.id)));
  return !!(favorite||follow);
 }
-export function gameAlertRate(e:AlertEvent) {return e.types.includes('scoring')?600000:e.types.some(t=>t==='close'||t==='upsetWatch')?300000:0;}
+export function gameAlertRate(e:AlertEvent) {return e.types.some(t=>t==='close'||t==='upsetWatch')?300000:0;}
 
 export function gameAccessTimes(old:SavedSubscription|null,p:AlertPreferences,now:number) {
  const result:Record<string,number>={};

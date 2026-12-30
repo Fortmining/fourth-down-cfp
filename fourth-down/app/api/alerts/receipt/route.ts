@@ -17,6 +17,7 @@ export async function POST(request:Request) {
   const deviceEvidence={workerBuild:typeof workerBuild==='string'&&/^[a-z0-9-]{1,48}$/.test(workerBuild)?workerBuild:null,deviceAlias:id.slice(0,12),workerVersion:typeof workerVersion==='string'&&/^\d+\.\d+\.\d+$/.test(workerVersion)?workerVersion:null,platform:['ios','macos','other','unknown'].includes(platform)?platform:null,openClients:Number.isInteger(openClients)&&openClients>=0&&openClients<=1000?openClients:null};
   const workerScope=sanitizeWorkerScope(scope);
   await appendDeliveryAudit(id,{kind:outcome==='displayed'?'browser-displayed':outcome==='received'?'worker-received':outcome==='storage-failed'||outcome==='display-failed'?'worker-failed':'worker-suppressed',outcome,eventId:kind==='event'||kind==='pulse-test'||kind==='portal-test'?eventId:null,test:kind!=='event',receivedAt:Number.isFinite(receivedAt)&&receivedAt>0?receivedAt:null,scope:workerScope,...deviceEvidence});
+  if(/^game:\d+:/.test(eventId))console.info('Game push receipt',JSON.stringify({eventId,outcome}));
   if(kind==='pulse-test'||types.some(isPulseNewsType))console.info('Pulse worker outcome',JSON.stringify({deviceAlias:id.slice(0,12),eventId,outcome,workerBuild:deviceEvidence.workerBuild,platform:deviceEvidence.platform,openClients:deviceEvidence.openClients}));
   if(kind==='portal-test'&&outcome!=='received'){
    const key='fd:portal:v1:test:'+id;

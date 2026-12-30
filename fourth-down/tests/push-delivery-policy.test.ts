@@ -8,6 +8,7 @@ test('CFP gets high urgency and a useful offline window while live alerts remain
  assert.deepEqual(pushDeliveryPolicy(event,now),{ttl:86400,urgency:'high'});
  assert.equal(pushDeliveryPolicy({...event,expiresAt:now+20000},now).ttl,20);
  assert.equal(pushDeliveryPolicy({...event,expiresAt:now-1},now).ttl,-1);
+ assert.deepEqual(pushDeliveryPolicy({...event,id:'game:1:score:1-7:2-3',types:['scoring']},now),{ttl:300,urgency:'high'});
  assert.deepEqual(pushDeliveryPolicy({...event,id:'game:1:close',types:['close']},now),{ttl:300,urgency:'normal'});
  assert.deepEqual(pushDeliveryPolicy({...event,id:'pulse-news:one',types:['newsTeam'],expiresAt:now+7200000},now),{ttl:7200,urgency:'high'});
 });

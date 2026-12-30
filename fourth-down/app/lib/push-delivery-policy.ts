@@ -5,7 +5,7 @@ export function pushDeliveryPolicy(event: AlertEvent, now: number) {
  const ranking = event.types.includes('cfp');
  const maxTtl = ranking ? 86400 : event.id.startsWith('pulse-news:') ? 7200 : 300;
  const ttl = Math.min(maxTtl, Math.floor(((event.expiresAt ?? now+maxTtl*1000)-now)/1000));
- return {ttl, urgency: ranking || event.types.includes('kickoff') || event.id.startsWith('pulse-news:') ? 'high' as const : 'normal' as const};
+ return {ttl, urgency: ranking || event.types.some(t=>['kickoff','scoring','halftime','final'].includes(t)) || event.id.startsWith('pulse-news:') ? 'high' as const : 'normal' as const};
 }
 
 // A timeout can mean accepted. Only an explicit transient rejection or a failure
